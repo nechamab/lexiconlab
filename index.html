@@ -1,0 +1,1562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Lexicon Lab — Cosmic Spelling Arcade</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-deep: #0b0d1f;
+      --bg-card: #151936;
+      --bg-card-hover: #1d2247;
+      --accent-teal: #2dd4bf;
+      --accent-violet: #8b5cf6;
+      --accent-coral: #fb7185;
+      --accent-amber: #fbbf24;
+      --accent-sky: #38bdf8;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background:
+        radial-gradient(circle at 12% 10%, rgba(139, 92, 246, 0.28), transparent 42%),
+        radial-gradient(circle at 88% 15%, rgba(45, 212, 191, 0.20), transparent 38%),
+        radial-gradient(circle at 50% 90%, rgba(251, 113, 133, 0.16), transparent 45%),
+        var(--bg-deep);
+      color: #f8fafc;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .font-display { font-family: 'Fredoka', 'Inter', sans-serif; }
+    .font-mono-code { font-family: 'JetBrains Mono', monospace; }
+
+    /* Glossy Arcade Cards */
+    .arcade-tile {
+      position: relative;
+      overflow: hidden;
+      border-radius: 1.5rem;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, border-color 0.18s ease;
+    }
+    .arcade-tile::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(145deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.02) 45%, transparent 100%);
+      pointer-events: none;
+    }
+    .arcade-tile:hover {
+      transform: translateY(-4px) scale(1.015);
+      box-shadow: 0 18px 36px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+      border-color: rgba(255, 255, 255, 0.3);
+    }
+    .arcade-tile:active { transform: translateY(0) scale(0.98); }
+
+    .glass-panel {
+      background: rgba(21, 25, 54, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
+    }
+
+    .btn-arcade {
+      min-height: 44px;
+      border-radius: 0.95rem;
+      font-weight: 700;
+      transition: transform 0.12s ease, filter 0.12s ease, box-shadow 0.12s ease;
+      box-shadow: 0 4px 0 rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.28);
+    }
+    .btn-arcade:hover { filter: brightness(1.06); }
+    .btn-arcade:active { transform: translateY(2px); box-shadow: 0 2px 0 rgba(0,0,0,0.28); }
+
+    /* Animations */
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-5px); }
+      80% { transform: translateX(5px); }
+    }
+    .animate-shake { animation: shake 0.35s ease; }
+
+    @keyframes popIn {
+      0% { transform: scale(0.88); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop { animation: popIn 0.25s cubic-bezier(0.22, 1, 0.36, 1); }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .animate-float { animation: floatSlow 3.5s ease-in-out infinite; }
+
+    /* Confetti Canvas */
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: rgba(255,255,255,0.03); }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.28); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.45); }
+
+    /* LexiGrid tiles */
+    .grid-cell {
+      width: 2.5rem;
+      height: 2.75rem;
+      border-radius: 0.65rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      text-transform: uppercase;
+      border: 2px solid rgba(255,255,255,0.16);
+      background: rgba(15, 23, 42, 0.65);
+      transition: transform 0.15s ease, background 0.25s ease, border-color 0.25s ease;
+    }
+    @media (min-width: 640px) {
+      .grid-cell { width: 2.9rem; height: 3.1rem; font-size: 1.25rem; }
+    }
+    .cell-correct { background: #10b981; border-color: #34d399; color: #fff; }
+    .cell-present { background: #f59e0b; border-color: #fbbf24; color: #111827; }
+    .cell-absent { background: #334155; border-color: #475569; color: #94a3b8; }
+
+    .kbd-key {
+      min-height: 44px;
+      border-radius: 0.65rem;
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(255,255,255,0.12);
+      font-weight: 700;
+      transition: transform 0.08s ease, background 0.15s ease;
+    }
+    .kbd-key:active { transform: scale(0.94); }
+  </style>
+</head>
+<body class="antialiased selection:bg-teal-400/30 selection:text-teal-200">
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- APP SHELL -->
+  <div id="app" class="max-w-5xl mx-auto px-3 sm:px-6 pb-16 pt-4">
+    <!-- Persistent Top Header -->
+    <header class="glass-panel rounded-2xl p-3 sm:p-4 mb-5 flex flex-wrap items-center justify-between gap-3">
+      <button onclick="goHome()" class="flex items-center gap-2.5 text-left group">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-violet-500 via-fuchsia-500 to-teal-400 flex items-center justify-center shadow-lg shadow-violet-500/30 group-hover:scale-105 transition">
+          <span class="font-display text-xl font-bold text-white">L</span>
+        </div>
+        <div>
+          <div class="font-display text-lg sm:text-xl font-bold tracking-tight leading-none bg-gradient-to-r from-white via-teal-200 to-violet-200 bg-clip-text text-transparent">
+            Lexicon Lab
+          </div>
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mt-0.5">
+            Cosmic Spelling Arcade
+          </div>
+        </div>
+      </button>
+
+      <!-- Live Stats Bar -->
+      <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+        <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-300 font-bold text-sm" title="Experience Points">
+          <span>⚡</span>
+          <span id="stat-xp">0</span>
+          <span class="text-xs opacity-75 hidden sm:inline">XP</span>
+        </div>
+        <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/15 border border-rose-400/30 text-rose-300 font-bold text-sm" title="Current Streak">
+          <span>🔥</span>
+          <span id="stat-streak">0</span>
+        </div>
+        <button id="sound-toggle-btn" onclick="toggleSound()" class="min-w-[44px] h-[38px] px-2.5 rounded-xl bg-slate-800/80 border border-white/15 hover:bg-slate-700/80 flex items-center justify-center gap-1.5 text-sm font-semibold transition" title="Toggle Sound Effects">
+          <span id="sound-icon">🔊</span>
+          <span class="hidden md:inline text-xs text-slate-300" id="sound-label">SFX On</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN DYNAMIC VIEW -->
+    <main id="view-container"></main>
+  </div>
+
+  <!-- Toast / Message Box (Never using alert()) -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-200 translate-y-4">
+    <div id="toast-inner" class="px-5 py-2.5 rounded-full font-bold text-sm shadow-2xl border backdrop-blur-md"></div>
+  </div>
+
+  <script>
+    /*************************************************************************
+     * 1. WORD LIST DATA (2026-2027 Scripps National Spelling Bee Study List)
+     *************************************************************************/
+    const RAW_WORDS = {
+      1: [
+        "leg", "wind", "ran", "most", "good", "rod", "dirt", "hurt", "shy", "bunny", "down", "steps",
+        "drink", "silly", "sick", "path", "mist", "truck", "stars", "fire", "hello", "bush", "still",
+        "late", "shell", "pump", "yarn", "wings", "body", "easy", "sharp", "house", "heart", "shift",
+        "rich", "tusk", "seal", "even", "shoot", "dive", "claws", "crack", "come", "fine", "apple",
+        "sound", "winter", "mossy", "chips", "yellow", "shine", "beans", "mouth", "year", "spray",
+        "truth", "rabbit", "feed", "paper", "tallest", "inside", "frozen", "speak", "cliffs", "whale",
+        "market", "flock", "crunch", "lizard", "beware", "sparkle", "sweater", "hopped", "nurse",
+        "wrong", "money", "cabin", "darkness", "always", "sprout", "carve", "shadows", "morning",
+        "alive", "earth", "friend", "lovely", "return", "half", "swift", "grandfather", "footprints",
+        "fear", "thirsty", "peer", "gentle", "riddle", "voice", "peach", "pancakes", "illness", "lead",
+        "groan", "sloth", "knit", "cloak", "parade", "whistle", "total", "indoors", "trouble", "relax",
+        "finish", "holiday", "safety", "stout", "spiders", "entire", "library", "guide", "hospital",
+        "mustard", "company", "ginger", "narrow", "medium", "pennies", "hiking", "foolish", "afraid",
+        "remember", "result", "charming", "source", "pearls", "tangy", "beasts", "shivering", "barge",
+        "grumpily", "smoothly", "cottage", "humble", "seventy", "dangle", "distance", "breeze",
+        "soared", "frazzled", "bamboo"
+      ],
+      2: [
+        "buttons", "cuddle", "puffy", "tiptoed", "clever", "basement", "burlap", "wetlands", "invite",
+        "butterflies", "kelp", "property", "carefully", "sniffling", "beneath", "tractor", "permit",
+        "awning", "fickle", "relief", "lunar", "boycotting", "molten", "elite", "woven", "proclaim",
+        "thimble", "custody", "granola", "warrior", "rigid", "fierce", "laughter", "salary",
+        "disappear", "hurdler", "lounge", "jovial", "inferior", "December", "duration", "examine",
+        "dictionary", "versus", "business", "lullaby", "reinstate", "opposite", "tissues", "marlin",
+        "Halloween", "compliment", "compromise", "incident", "Japanese", "investment", "bifocals",
+        "cutlery", "chisel", "fundraiser", "geologist", "bellowed", "organism", "quail", "atmosphere",
+        "disappointment", "truant", "pamphlet", "helium", "suggested", "chimpanzees", "desperate",
+        "annoyance", "interruption", "concentrate", "piñata", "territory", "stragglers", "albino",
+        "ridiculous", "monorail", "exploratory", "indigo", "bratwurst", "alphabetical", "integrity",
+        "Oregon", "rebuttal", "prejudice", "solidarity", "calico", "sputnik", "cartridge",
+        "segregation", "tortillas", "civilian", "fertilizer", "apprentice", "synthetic", "Caesar",
+        "glamorous", "salamanders", "suspension", "sorceress", "fictitious", "convertible",
+        "snarkiness", "singularity", "collateral", "initiation", "mascara", "battalion", "precedent",
+        "materialize", "magnesium", "perimeter", "haddock", "optometrist", "meticulous", "cosmodrome",
+        "hypothermia", "schnauzer", "megahertz", "regolith", "arthritis", "persnickety",
+        "insurrection", "pheasants", "pentathletes", "Senegal", "fascism", "duende", "predecessor",
+        "Polaroid", "reservoir", "matrilineal", "conscious", "arnica", "carrion", "glaucoma",
+        "piteously", "adrenaline", "elliptical", "staccato", "iridium", "romerillo", "cemetery",
+        "dachshund", "rendezvous", "Aeolus"
+      ],
+      3: [
+        "newt", "thrummed", "censers", "lapels", "generosity", "burnished", "embankment",
+        "unrelenting", "wallowing", "imperial", "mortar", "arsonists", "mewling", "generator",
+        "persistent", "authority", "panoramic", "Doberman", "dominion", "decisively", "gauntlets",
+        "inanimate", "lemmings", "auditory", "appetizing", "sentinels", "frequency",
+        "self-sufficient", "prospective", "subscription", "blithely", "conspicuous", "preconception",
+        "procession", "tenuous", "perpendicular", "hemisphere", "seminal", "saxophone", "torrential",
+        "reluctance", "consulate", "canter", "sauntered", "propeller", "modish", "cuisine", "juniper",
+        "settee", "finesse", "unconscious", "foliage", "influenza", "odorant", "palazzo", "irrelevant",
+        "curriculum", "quizzically", "diplomatically", "enigmatic", "increments", "crocheted",
+        "calibrate", "hypothesis", "reassurance", "apologetic", "credenza", "comprehensible",
+        "protectorate", "Delaware", "phenomenon", "trenchant", "pulmonary", "undulating", "alleviate",
+        "despondent", "approximation", "phantasmal", "legation", "echolocation", "glycerin",
+        "brazier", "diffidence", "conflagration", "alabaster", "arachnid", "butane", "thermotaxis",
+        "arugula", "pathologically", "cataract", "inaugurate", "vibrometer", "affinities", "quiche",
+        "bioluminescence", "mayonnaise", "embodiment", "euphemism", "chickadee", "sputum",
+        "porpoises", "acolyte", "asymmetric", "cerulean", "psychological", "innocuous", "sharpei",
+        "cul-de-sac", "assemblage", "Tripoli", "endothermy", "electrolytes", "leprosy",
+        "neurological", "éclair", "ototoxic", "eureka", "mysticetes", "irascibility", "Aphrodite",
+        "annelids", "Eritrea", "a cappella", "bogong moth", "kerosene", "forsythia", "Amharic",
+        "yakuza", "Pennsylvania", "salicylic acid", "Gloucester", "sensilla", "ampulla",
+        "stomatopods", "prosciutto", "eponymous", "solenodon", "frankincense", "chitinous", "Krio",
+        "Presbyterian", "lactobacillus", "Sierra Leone", "Bildungsroman", "trichobothria",
+        "Cappadocia", "Addis Ababa", "spes phthisica", "vibrissae"
+      ]
+    };
+
+    const ALTERNATES = {
+      fertilizer: ['fertiliser'],
+      materialize: ['materialise'],
+      odorant: ['odourant'],
+      glycerin: ['glycerine'],
+      brazier: ['brasier'],
+      kerosene: ['kerosine']
+    };
+
+    const ALL_WORDS = [];
+    [1, 2, 3].forEach(tier => {
+      RAW_WORDS[tier].forEach(w => {
+        ALL_WORDS.push({
+          word: w,
+          key: w.toLowerCase(),
+          tier,
+          alts: ALTERNATES[w.toLowerCase()] || []
+        });
+      });
+    });
+
+    const TIER_META = {
+      all: { label: 'All Tiers', short: 'All', color: 'from-violet-500 to-teal-400', badge: 'bg-violet-500/20 text-violet-200 border-violet-400/40' },
+      1: { label: 'One Bee (Starter)', short: 'Tier 1', color: 'from-emerald-400 to-teal-500', badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40' },
+      2: { label: 'Two Bee (Challenger)', short: 'Tier 2', color: 'from-sky-400 to-indigo-500', badge: 'bg-sky-500/20 text-sky-300 border-sky-400/40' },
+      3: { label: 'Three Bee (Master)', short: 'Tier 3', color: 'from-rose-400 to-amber-400', badge: 'bg-rose-500/20 text-rose-300 border-rose-400/40' }
+    };
+
+    /*************************************************************************
+     * 2. STATE & LOCAL STORAGE
+     *************************************************************************/
+    const STORAGE_KEY = 'lexicon_lab_state_v1';
+    let state = {
+      xp: 0,
+      streak: 0,
+      bestStreak: 0,
+      soundOn: true,
+      tierFilter: 'all', // 'all' | 1 | 2 | 3
+      practiceOnly: false,
+      strictAccents: false,
+      mastery: {}, // { [wordKey]: { hits: 0, misses: 0, flagged: false } }
+      activeView: 'home'
+    };
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          state = { ...state, ...parsed, activeView: 'home' };
+        }
+      } catch (e) { console.warn('Could not load state', e); }
+    }
+
+    function saveState() {
+      try {
+        const toSave = { ...state };
+        delete toSave.activeView;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+      } catch (e) { console.warn('Could not save state', e); }
+      updateHeaderStats();
+    }
+
+    function getWordStat(key) {
+      if (!state.mastery[key]) state.mastery[key] = { hits: 0, misses: 0, flagged: false };
+      return state.mastery[key];
+    }
+
+    function getMasteryLevel(key) {
+      const s = state.mastery[key];
+      if (!s || (s.hits === 0 && s.misses === 0)) return 'new';
+      if (s.hits >= 2 && s.hits > s.misses) return 'mastered';
+      return 'learning';
+    }
+
+    function recordResult(wordObj, isCorrect, xpGain = 10) {
+      const s = getWordStat(wordObj.key);
+      if (isCorrect) {
+        s.hits += 1;
+        state.streak += 1;
+        if (state.streak > state.bestStreak) state.bestStreak = state.streak;
+        const streakBonus = Math.min(state.streak * 2, 20);
+        state.xp += xpGain + streakBonus;
+        playSfx('correct');
+        if (state.streak > 0 && state.streak % 5 === 0) launchConfetti();
+      } else {
+        s.misses += 1;
+        s.flagged = true;
+        state.streak = 0;
+        playSfx('wrong');
+      }
+      saveState();
+    }
+
+    function getFilteredPool() {
+      let pool = ALL_WORDS.filter(w => state.tierFilter === 'all' || w.tier === Number(state.tierFilter));
+      if (state.practiceOnly) {
+        const flagged = pool.filter(w => {
+          const s = state.mastery[w.key];
+          return s && (s.flagged || s.misses > s.hits);
+        });
+        if (flagged.length > 0) pool = flagged;
+      }
+      return pool;
+    }
+
+    function pickRandom(arr) {
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    function shuffle(arr) {
+      const a = [...arr];
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    function normalizeString(str, stripAccents = false) {
+      let s = (str || '').trim().toLowerCase().replace(/\s+/g, ' ');
+      if (stripAccents) {
+        s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      }
+      return s;
+    }
+
+    function isSpellingCorrect(input, wordObj, strictAccents = false) {
+      const userNorm = normalizeString(input, !strictAccents);
+      const targets = [wordObj.word, ...(wordObj.alts || [])];
+      return targets.some(t => normalizeString(t, !strictAccents) === userNorm);
+    }
+
+    function updateHeaderStats() {
+      const xpEl = document.getElementById('stat-xp');
+      const stEl = document.getElementById('stat-streak');
+      const siEl = document.getElementById('sound-icon');
+      const slEl = document.getElementById('sound-label');
+      if (xpEl) xpEl.textContent = state.xp.toLocaleString();
+      if (stEl) stEl.textContent = state.streak;
+      if (siEl) siEl.textContent = state.soundOn ? '🔊' : '🔇';
+      if (slEl) slEl.textContent = state.soundOn ? 'SFX On' : 'Muted';
+    }
+
+    /*************************************************************************
+     * 3. WEB AUDIO API SFX & SPEECH SYNTHESIS
+     *************************************************************************/
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+
+    function playSfx(type) {
+      if (!state.soundOn) return;
+      const ctx = getAudioCtx();
+      if (!ctx) return;
+      const now = ctx.currentTime;
+
+      const tone = (freq, start, dur, wave = 'sine', vol = 0.14) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = wave;
+        osc.frequency.setValueAtTime(freq, now + start);
+        gain.gain.setValueAtTime(0.001, now + start);
+        gain.gain.linearRampToValueAtTime(vol, now + start + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + start + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + start);
+        osc.stop(now + start + dur + 0.02);
+      };
+
+      if (type === 'click') {
+        tone(520, 0, 0.06, 'triangle', 0.08);
+      } else if (type === 'correct') {
+        tone(523.25, 0, 0.14, 'triangle', 0.15);
+        tone(659.25, 0.08, 0.16, 'triangle', 0.15);
+        tone(783.99, 0.16, 0.28, 'triangle', 0.16);
+      } else if (type === 'wrong') {
+        tone(220, 0, 0.18, 'sawtooth', 0.08);
+        tone(175, 0.1, 0.24, 'sawtooth', 0.08);
+      } else if (type === 'win') {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, i * 0.09, 0.3, 'triangle', 0.14));
+      }
+    }
+
+    function toggleSound() {
+      state.soundOn = !state.soundOn;
+      saveState();
+      if (state.soundOn) playSfx('click');
+    }
+
+    function speakWord(text, rate = 0.92) {
+      if (!('speechSynthesis' in window)) {
+        showToast('Speech not supported in this browser', 'warn');
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'en-US';
+      utter.rate = rate;
+      utter.pitch = 1.0;
+      window.speechSynthesis.speak(utter);
+    }
+
+    /*************************************************************************
+     * 4. TOAST & CONFETTI
+     *************************************************************************/
+    let toastTimer = null;
+    function showToast(msg, kind = 'info') {
+      const toast = document.getElementById('toast');
+      const inner = document.getElementById('toast-inner');
+      const styles = {
+        success: 'bg-emerald-500/90 text-white border-emerald-300/60',
+        error: 'bg-rose-500/90 text-white border-rose-300/60',
+        warn: 'bg-amber-500/90 text-slate-950 border-amber-200/70',
+        info: 'bg-slate-800/95 text-slate-100 border-white/20'
+      };
+      inner.className = `px-5 py-2.5 rounded-full font-bold text-sm shadow-2xl border backdrop-blur-md ${styles[kind] || styles.info}`;
+      inner.textContent = msg;
+      toast.classList.remove('opacity-0', 'translate-y-4');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-4');
+        toast.classList.remove('opacity-100', 'translate-y-0');
+      }, 2000);
+    }
+
+    function launchConfetti() {
+      const canvas = document.getElementById('confetti-canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const colors = ['#2dd4bf', '#8b5cf6', '#fb7185', '#fbbf24', '#38bdf8', '#a7f3d0'];
+      const pieces = Array.from({ length: 70 }, () => ({
+        x: canvas.width / 2 + (Math.random() - 0.5) * 180,
+        y: canvas.height * 0.35,
+        vx: (Math.random() - 0.5) * 14,
+        vy: -Math.random() * 14 - 4,
+        size: Math.random() * 8 + 4,
+        color: pickRandom(colors),
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 0.3,
+        life: 85 + Math.random() * 35
+      }));
+
+      let frame = 0;
+      function tick() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        pieces.forEach(p => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.38;
+          p.rot += p.vrot;
+          p.life -= 1;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          ctx.globalAlpha = Math.max(0, Math.min(1, p.life / 40));
+          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
+          ctx.restore();
+        });
+        frame++;
+        if (frame < 120) requestAnimationFrame(tick);
+        else ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      tick();
+    }
+
+    /*************************************************************************
+     * 5. NAVIGATION & SHARED UI HELPERS
+     *************************************************************************/
+    let activeCleanup = null;
+
+    function navigate(view) {
+      if (activeCleanup) {
+        activeCleanup();
+        activeCleanup = null;
+      }
+      window.speechSynthesis && window.speechSynthesis.cancel();
+      state.activeView = view;
+      playSfx('click');
+      const views = {
+        home: renderHome,
+        audio: renderAudioQuiz,
+        lexigrid: renderLexiGrid,
+        scramble: renderScrambleSprint,
+        impostor: renderImpostor,
+        cipher: renderCipher,
+        bank: renderWordBank
+      };
+      (views[view] || renderHome)();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function goHome() { navigate('home'); }
+
+    function tierBadgeHtml(tier) {
+      const m = TIER_META[tier];
+      return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider border ${m.badge}">${m.short}</span>`;
+    }
+
+    function gameHeaderHtml(title, subtitle, accentGrad) {
+      return `
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <button onclick="goHome()" class="btn-arcade px-4 py-2 bg-slate-800/90 border border-white/15 text-slate-100 text-sm flex items-center gap-2 hover:bg-slate-700">
+            <span>←</span> Arcade Hub
+          </button>
+          <div class="text-right">
+            <h2 class="font-display text-xl sm:text-2xl font-bold bg-gradient-to-r ${accentGrad} bg-clip-text text-transparent leading-tight">${title}</h2>
+            <p class="text-xs text-slate-400 font-medium">${subtitle}</p>
+          </div>
+        </div>
+      `;
+    }
+
+    /*************************************************************************
+     * 6. HOME PAGE (ARCADE HUB)
+     *************************************************************************/
+    function renderHome() {
+      const totalWords = ALL_WORDS.length;
+      const masteredCount = ALL_WORDS.filter(w => getMasteryLevel(w.key) === 'mastered').length;
+      const practiceCount = ALL_WORDS.filter(w => {
+        const s = state.mastery[w.key];
+        return s && (s.flagged || s.misses > s.hits);
+      }).length;
+      const pct = Math.round((masteredCount / totalWords) * 100);
+
+      const container = document.getElementById('view-container');
+      container.innerHTML = `
+        <div class="animate-pop space-y-5">
+          <!-- Hero Progress & Filters -->
+          <section class="glass-panel rounded-3xl p-4 sm:p-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
+              <div>
+                <h1 class="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight">
+                  Choose Your Challenge
+                </h1>
+                <p class="text-sm text-slate-300 mt-1">
+                  Master all <span class="font-bold text-teal-300">${totalWords}</span> words from the 2026–2027 Scripps Study List.
+                </p>
+              </div>
+              <div class="bg-slate-900/70 border border-white/10 rounded-2xl px-4 py-3 min-w-[200px]">
+                <div class="flex items-center justify-between text-xs font-bold mb-1.5">
+                  <span class="text-slate-300 uppercase tracking-wider">Mastery Progress</span>
+                  <span class="text-teal-300">${masteredCount}/${totalWords} (${pct}%)</span>
+                </div>
+                <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                  <div class="h-full bg-gradient-to-r from-violet-500 via-sky-400 to-teal-300 transition-all duration-500" style="width:${Math.max(pct, 2)}%"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Tier Filter Pills & Needs Practice Toggle -->
+            <div class="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-white/10">
+              <div class="flex flex-wrap gap-2">
+                ${['all', 1, 2, 3].map(t => {
+                  const active = String(state.tierFilter) === String(t);
+                  const meta = TIER_META[t];
+                  const count = t === 'all' ? totalWords : RAW_WORDS[t].length;
+                  return `
+                    <button onclick="setTierFilter('${t}')" class="min-h-[40px] px-3.5 rounded-xl text-xs sm:text-sm font-bold border transition ${
+                      active
+                        ? `bg-gradient-to-r ${meta.color} text-slate-950 border-white/30 shadow-lg`
+                        : 'bg-slate-900/60 text-slate-300 border-white/10 hover:bg-slate-800'
+                    }">
+                      ${t === 'all' ? 'All Words' : `Tier ${t}`} <span class="opacity-75">(${count})</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+
+              <button onclick="togglePracticeOnly()" class="min-h-[40px] px-3.5 rounded-xl text-xs sm:text-sm font-bold border transition flex items-center gap-2 ${
+                state.practiceOnly
+                  ? 'bg-amber-400 text-slate-950 border-amber-200 shadow-lg shadow-amber-500/20'
+                  : 'bg-slate-900/60 text-amber-300 border-amber-400/30 hover:bg-amber-500/10'
+              }">
+                <span>🎯</span>
+                <span>Needs Practice (${practiceCount})</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- Game Tiles Grid (2 cols mobile, 3 cols desktop) -->
+          <section class="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-5">
+            <!-- Tile 1: Audio Spell Quiz -->
+            <button onclick="navigate('audio')" class="arcade-tile text-left p-4 sm:p-5 bg-gradient-to-br from-violet-600/90 via-indigo-700/90 to-slate-900 flex flex-col justify-between min-h-[168px] sm:min-h-[195px]">
+              <div class="flex items-start justify-between w-full">
+                <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-2xl shadow-inner">🎧</div>
+                <span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/15 text-violet-100">Classic</span>
+              </div>
+              <div class="mt-4">
+                <h3 class="font-display text-lg sm:text-xl font-bold text-white leading-tight">Audio Spell Quiz</h3>
+                <p class="text-xs text-violet-100/80 mt-1 line-clamp-2">Hear the word spoken aloud & spell it accurately. Handles UK variants & accents.</p>
+              </div>
+            </button>
+
+            <!-- Tile 2: LexiGrid -->
+            <button onclick="navigate('lexigrid')" class="arcade-tile text-left p-4 sm:p-5 bg-gradient-to-br from-teal-500/90 via-emerald-600/90 to-slate-900 flex flex-col justify-between min-h-[168px] sm:min-h-[195px]">
+              <div class="flex items-start justify-between w-full">
+                <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-2xl shadow-inner">🟩</div>
+                <span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/15 text-emerald-100">Puzzle</span>
+              </div>
+              <div class="mt-4">
+                <h3 class="font-display text-lg sm:text-xl font-bold text-white leading-tight">LexiGrid Deduction</h3>
+                <p class="text-xs text-emerald-100/85 mt-1 line-clamp-2">Wordle-style letter deduction with 5–8 letter words from your active tier.</p>
+              </div>
+            </button>
+
+            <!-- Tile 3: Scramble Sprint -->
+            <button onclick="navigate('scramble')" class="arcade-tile text-left p-4 sm:p-5 bg-gradient-to-br from-amber-500/90 via-orange-600/90 to-slate-900 flex flex-col justify-between min-h-[168px] sm:min-h-[195px]">
+              <div class="flex items-start justify-between w-full">
+                <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-2xl shadow-inner">⚡</div>
+                <span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/15 text-amber-100">45s Timer</span>
+              </div>
+              <div class="mt-4">
+                <h3 class="font-display text-lg sm:text-xl font-bold text-white leading-tight">Scramble Sprint</h3>
+                <p class="text-xs text-amber-100/85 mt-1 line-clamp-2">Unscramble jumbled tiles before time runs out for rapid combo multipliers!</p>
+              </div>
+            </button>
+
+            <!-- Tile 4: Spot the Impostor -->
+            <button onclick="navigate('impostor')" class="arcade-tile text-left p-4 sm:p-5 bg-gradient-to-br from-rose-500/90 via-pink-600/90 to-slate-900 flex flex-col justify-between min-h-[168px] sm:min-h-[195px]">
+              <div class="flex items-start justify-between w-full">
+                <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-2xl shadow-inner">🕵️</div>
+                <span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/15 text-rose-100">Quick Quiz</span>
+              </div>
+              <div class="mt-4">
+                <h3 class="font-display text-lg sm:text-xl font-bold text-white leading-tight">Spot the Impostor</h3>
+                <p class="text-xs text-rose-100/85 mt-1 line-clamp-2">Pick the real spelling among 3 clever phonetic distractors.</p>
+              </div>
+            </button>
+
+            <!-- Tile 5: Missing Letters Cipher -->
+            <button onclick="navigate('cipher')" class="arcade-tile text-left p-4 sm:p-5 bg-gradient-to-br from-sky-500/90 via-blue-600/90 to-slate-900 flex flex-col justify-between min-h-[168px] sm:min-h-[195px]">
+              <div class="flex items-start justify-between w-full">
+                <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-2xl shadow-inner">🔐</div>
+                <span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/15 text-sky-100">Warm-up</span>
+              </div>
+              <div class="mt-4">
+                <h3 class="font-display text-lg sm:text-xl font-bold text-white leading-tight">Letter Cipher</h3>
+                <p class="text-xs text-sky-100/85 mt-1 line-clamp-2">Fill in the missing blanks from the letter bank to decode the word.</p>
+              </div>
+            </button>
+
+            <!-- Tile 6: Word Bank & Mastery Lab -->
+            <button onclick="navigate('bank')" class="arcade-tile text-left p-4 sm:p-5 bg-gradient-to-br from-slate-600/90 via-slate-700/90 to-slate-900 flex flex-col justify-between min-h-[168px] sm:min-h-[195px]">
+              <div class="flex items-start justify-between w-full">
+                <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-2xl shadow-inner">📚</div>
+                <span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white/15 text-slate-200">450 Words</span>
+              </div>
+              <div class="mt-4">
+                <h3 class="font-display text-lg sm:text-xl font-bold text-white leading-tight">Word Bank Lab</h3>
+                <p class="text-xs text-slate-200/80 mt-1 line-clamp-2">Search, listen, filter by mastery, and flag tricky words for practice.</p>
+              </div>
+            </button>
+          </section>
+        </div>
+      `;
+    }
+
+    function setTierFilter(t) {
+      state.tierFilter = t === 'all' ? 'all' : Number(t);
+      saveState();
+      playSfx('click');
+      renderHome();
+    }
+
+    function togglePracticeOnly() {
+      state.practiceOnly = !state.practiceOnly;
+      saveState();
+      playSfx('click');
+      if (state.practiceOnly) {
+        const hasFlagged = ALL_WORDS.some(w => {
+          const s = state.mastery[w.key];
+          return s && (s.flagged || s.misses > s.hits);
+        });
+        if (!hasFlagged) showToast('No missed/flagged words yet — using full pool!', 'info');
+      }
+      renderHome();
+    }
+
+    /*************************************************************************
+     * 7. GAME 1: AUDIO SPELL QUIZ
+     *************************************************************************/
+    let audioState = { current: null, hintLevel: 0, answered: false, slow: false };
+
+    function renderAudioQuiz() {
+      if (!audioState.current) nextAudioWord();
+      const w = audioState.current;
+      const hintText = getAudioHint(w.word, audioState.hintLevel);
+
+      const container = document.getElementById('view-container');
+      container.innerHTML = `
+        <div class="animate-pop max-w-2xl mx-auto">
+          ${gameHeaderHtml('Audio Spell Quiz', 'Listen carefully & type the exact spelling', 'from-violet-300 to-teal-300')}
+
+          <div class="glass-panel rounded-3xl p-5 sm:p-7 space-y-5">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              ${tierBadgeHtml(w.tier)}
+              <div class="flex items-center gap-2">
+                <button onclick="toggleStrictAccents()" class="text-xs font-bold px-3 py-1.5 rounded-full border transition ${
+                  state.strictAccents
+                    ? 'bg-rose-500/20 text-rose-200 border-rose-400/40'
+                    : 'bg-slate-800 text-slate-300 border-white/10'
+                }">
+                  Accents: ${state.strictAccents ? 'Strict' : 'Lenient'}
+                </button>
+                <button onclick="toggleAudioSpeed()" class="text-xs font-bold px-3 py-1.5 rounded-full bg-slate-800 border border-white/10 text-teal-300">
+                  Speed: ${audioState.slow ? 'Slow' : 'Normal'}
+                </button>
+              </div>
+            </div>
+
+            <!-- Speaker Button -->
+            <div class="flex flex-col items-center py-4">
+              <button onclick="speakCurrentAudio()" class="w-28 h-28 rounded-full bg-gradient-to-br from-violet-500 via-fuchsia-500 to-teal-400 flex items-center justify-center text-5xl shadow-xl shadow-violet-500/35 hover:scale-105 active:scale-95 transition animate-float" aria-label="Play word">
+                🔊
+              </button>
+              <p class="text-xs font-semibold text-slate-400 mt-3 uppercase tracking-wider">Tap to replay pronunciation</p>
+            </div>
+
+            <!-- Hint Box -->
+            <div class="bg-slate-900/60 border border-white/10 rounded-2xl p-3.5 text-center">
+              <div class="font-mono-code text-lg sm:text-xl tracking-widest text-teal-200 min-h-[28px]">${hintText}</div>
+              ${!audioState.answered ? `
+                <button onclick="revealAudioHint()" class="mt-2 text-xs font-bold text-amber-300 hover:text-amber-200 underline underline-offset-2">
+                  ${audioState.hintLevel === 0 ? 'Show Length Pattern' : audioState.hintLevel === 1 ? 'Reveal First Letter' : 'Hint Maxed'}
+                </button>
+              ` : ''}
+            </div>
+
+            <!-- Input Form -->
+            <form onsubmit="submitAudioQuiz(event)" class="space-y-3">
+              <input id="audio-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+                placeholder="Type your spelling here..."
+                class="w-full min-h-[54px] px-4 rounded-2xl bg-slate-950/80 border-2 border-white/15 focus:border-teal-400 focus:outline-none text-lg sm:text-xl font-bold text-center text-white tracking-wide"
+                ${audioState.answered ? 'disabled' : ''} />
+
+              <!-- Accent Helper Bar -->
+              ${!audioState.answered ? `
+                <div class="flex items-center justify-center gap-2">
+                  <span class="text-xs text-slate-400 font-semibold">Accents:</span>
+                  <button type="button" onclick="insertAccent('é')" class="min-w-[44px] h-[36px] rounded-xl bg-slate-800 border border-white/15 font-bold text-teal-200 hover:bg-slate-700">é</button>
+                  <button type="button" onclick="insertAccent('ñ')" class="min-w-[44px] h-[36px] rounded-xl bg-slate-800 border border-white/15 font-bold text-teal-200 hover:bg-slate-700">ñ</button>
+                </div>
+              ` : ''}
+
+              <div id="audio-feedback"></div>
+
+              <div class="flex gap-3 pt-1">
+                ${!audioState.answered ? `
+                  <button type="submit" class="btn-arcade flex-1 bg-gradient-to-r from-teal-400 to-emerald-500 text-slate-950 text-base">
+                    Check Spelling
+                  </button>
+                  <button type="button" onclick="skipAudioWord()" class="btn-arcade px-5 bg-slate-800 border border-white/15 text-slate-200 text-sm">
+                    Skip
+                  </button>
+                ` : `
+                  <button type="button" onclick="nextAudioWord(); renderAudioQuiz();" class="btn-arcade flex-1 bg-gradient-to-r from-violet-500 to-sky-500 text-white text-base">
+                    Next Word →
+                  </button>
+                `}
+              </div>
+            </form>
+          </div>
+        </div>
+      `;
+      if (!audioState.answered) {
+        const inp = document.getElementById('audio-input');
+        if (inp) setTimeout(() => inp.focus(), 50);
+      }
+    }
+
+    function getAudioHint(word, level) {
+      if (level === 0) return '• '.repeat(Math.min(word.length, 10)).trim();
+      if (level === 1) return word.split('').map(ch => (ch === ' ' || ch === '-') ? ch : '_').join(' ');
+      return word.split('').map((ch, i) => (i === 0 || ch === ' ' || ch === '-') ? ch : '_').join(' ');
+    }
+
+    function nextAudioWord() {
+      const pool = getFilteredPool();
+      audioState.current = pickRandom(pool);
+      audioState.hintLevel = 0;
+      audioState.answered = false;
+      setTimeout(() => speakCurrentAudio(), 200);
+    }
+
+    function speakCurrentAudio() {
+      if (audioState.current) speakWord(audioState.current.word, audioState.slow ? 0.65 : 0.92);
+    }
+
+    function toggleAudioSpeed() {
+      audioState.slow = !audioState.slow;
+      renderAudioQuiz();
+      speakCurrentAudio();
+    }
+
+    function toggleStrictAccents() {
+      state.strictAccents = !state.strictAccents;
+      saveState();
+      renderAudioQuiz();
+    }
+
+    function revealAudioHint() {
+      if (audioState.hintLevel < 2) {
+        audioState.hintLevel += 1;
+        playSfx('click');
+        renderAudioQuiz();
+      }
+    }
+
+    function insertAccent(ch) {
+      const inp = document.getElementById('audio-input');
+      if (!inp) return;
+      const start = inp.selectionStart || inp.value.length;
+      const end = inp.selectionEnd || inp.value.length;
+      inp.value = inp.value.slice(0, start) + ch + inp.value.slice(end);
+      inp.focus();
+      inp.setSelectionRange(start + 1, start + 1);
+    }
+
+    function skipAudioWord() {
+      nextAudioWord();
+      renderAudioQuiz();
+    }
+
+    function submitAudioQuiz(e) {
+      e.preventDefault();
+      if (audioState.answered) return;
+      const inp = document.getElementById('audio-input');
+      const val = (inp?.value || '').trim();
+      if (!val) {
+        showToast('Type a spelling first!', 'warn');
+        return;
+      }
+      const w = audioState.current;
+      const ok = isSpellingCorrect(val, w, state.strictAccents);
+      audioState.answered = true;
+      recordResult(w, ok, 15);
+      renderAudioQuiz();
+
+      const fb = document.getElementById('audio-feedback');
+      const altsNote = w.alts.length ? `<div class="text-xs opacity-80 mt-1">Also accepted: ${w.alts.join(', ')}</div>` : '';
+      if (ok) {
+        fb.innerHTML = `<div class="p-3.5 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-center font-bold animate-pop">
+          ✅ Spot on! <span class="font-mono-code text-white">${w.word}</span> (+15 XP) ${altsNote}
+        </div>`;
+      } else {
+        fb.innerHTML = `<div class="p-3.5 rounded-2xl bg-rose-500/20 border border-rose-400/40 text-rose-200 text-center font-bold animate-shake">
+          ❌ You typed "<span class="line-through">${val}</span>" — Correct: <span class="font-mono-code text-white underline">${w.word}</span> ${altsNote}
+        </div>`;
+      }
+    }
+
+    /*************************************************************************
+     * 8. GAME 2: LEXIGRID (WORDLE-STYLE DEDUCTION)
+     *************************************************************************/
+    let lexiState = { target: null, guesses: [], current: '', maxGuesses: 6, status: 'playing' };
+
+    function initLexiGrid() {
+      const candidates = getFilteredPool().filter(w => /^[a-zA-Z]{5,8}$/.test(w.word));
+      const pool = candidates.length ? candidates : ALL_WORDS.filter(w => /^[a-zA-Z]{5,8}$/.test(w.word));
+      lexiState = {
+        target: pickRandom(pool),
+        guesses: [],
+        current: '',
+        maxGuesses: 6,
+        status: 'playing'
+      };
+    }
+
+    function evaluateGuess(guess, answer) {
+      const g = guess.toLowerCase().split('');
+      const a = answer.toLowerCase().split('');
+      const res = Array(g.length).fill('absent');
+      const counts = {};
+      a.forEach((ch, i) => {
+        if (g[i] === ch) {
+          res[i] = 'correct';
+        } else {
+          counts[ch] = (counts[ch] || 0) + 1;
+        }
+      });
+      g.forEach((ch, i) => {
+        if (res[i] === 'correct') return;
+        if (counts[ch] > 0) {
+          res[i] = 'present';
+          counts[ch] -= 1;
+        }
+      });
+      return res;
+    }
+
+    function renderLexiGrid() {
+      if (!lexiState.target) initLexiGrid();
+      const targetWord = lexiState.target.word.toLowerCase();
+      const len = targetWord.length;
+
+      // Build key color map
+      const keyColors = {};
+      lexiState.guesses.forEach(g => {
+        const evalRes = evaluateGuess(g, targetWord);
+        g.split('').forEach((ch, i) => {
+          const prev = keyColors[ch];
+          if (evalRes[i] === 'correct' || (!prev && evalRes[i] === 'present') || (prev === 'absent' && evalRes[i] === 'present') || !prev) {
+            keyColors[ch] = evalRes[i];
+          }
+        });
+      });
+
+      let gridHtml = '';
+      for (let r = 0; r < lexiState.maxGuesses; r++) {
+        const isPast = r < lexiState.guesses.length;
+        const isCurrent = r === lexiState.guesses.length;
+        const wordStr = isPast ? lexiState.guesses[r] : (isCurrent ? lexiState.current : '');
+        const evalRes = isPast ? evaluateGuess(wordStr, targetWord) : [];
+        gridHtml += `<div class="flex gap-1.5 justify-center">`;
+        for (let c = 0; c < len; c++) {
+          const ch = wordStr[c] || '';
+          const cls = isPast ? `cell-${evalRes[c]}` : (ch ? 'border-teal-400/70 text-white' : '');
+          gridHtml += `<div class="grid-cell ${cls}">${ch}</div>`;
+        }
+        gridHtml += `</div>`;
+      }
+
+      const rows = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'];
+      const kbdHtml = rows.map((row, idx) => `
+        <div class="flex gap-1 sm:gap-1.5 justify-center">
+          ${idx === 2 ? `<button onclick="lexiKey('ENTER')" class="kbd-key px-2.5 sm:px-3.5 text-xs bg-teal-500 text-slate-950 border-teal-300">GO</button>` : ''}
+          ${row.split('').map(k => {
+            const st = keyColors[k.toLowerCase()];
+            const colorCls = st === 'correct' ? 'bg-emerald-500 text-white' : st === 'present' ? 'bg-amber-400 text-slate-950' : st === 'absent' ? 'bg-slate-800/40 text-slate-500' : 'text-slate-100';
+            return `<button onclick="lexiKey('${k}')" class="kbd-key flex-1 max-w-[38px] text-xs sm:text-sm ${colorCls}">${k}</button>`;
+          }).join('')}
+          ${idx === 2 ? `<button onclick="lexiKey('BACK')" class="kbd-key px-2.5 sm:px-3.5 text-xs bg-rose-500/80 text-white">⌫</button>` : ''}
+        </div>
+      `).join('');
+
+      document.getElementById('view-container').innerHTML = `
+        <div class="animate-pop max-w-2xl mx-auto">
+          ${gameHeaderHtml('LexiGrid Deduction', `${len}-letter word from your active tier`, 'from-emerald-300 to-teal-300')}
+          <div class="glass-panel rounded-3xl p-4 sm:p-6 space-y-4">
+            <div class="flex items-center justify-between">
+              ${tierBadgeHtml(lexiState.target.tier)}
+              <div class="flex items-center gap-2">
+                <button onclick="speakWord('${lexiState.target.word}', 0.88)" class="text-xs font-bold px-3 py-1.5 rounded-full bg-slate-800 border border-white/15 text-teal-300 hover:bg-slate-700">
+                  🔊 Hear Clue
+                </button>
+                <button onclick="initLexiGrid(); renderLexiGrid();" class="text-xs font-bold px-3 py-1.5 rounded-full bg-slate-800 border border-white/15 text-slate-200 hover:bg-slate-700">
+                  New Word
+                </button>
+              </div>
+            </div>
+
+            <div class="space-y-1.5 py-2">${gridHtml}</div>
+
+            ${lexiState.status !== 'playing' ? `
+              <div class="p-3.5 rounded-2xl text-center font-bold border ${
+                lexiState.status === 'won'
+                  ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200'
+                  : 'bg-rose-500/20 border-rose-400/40 text-rose-200'
+              }">
+                ${lexiState.status === 'won'
+                  ? `🎉 Solved in ${lexiState.guesses.length}! The word was <span class="font-mono-code text-white">${lexiState.target.word}</span>.`
+                  : `Out of tries! The word was <span class="font-mono-code text-white">${lexiState.target.word}</span>.`}
+                <div class="mt-3">
+                  <button onclick="initLexiGrid(); renderLexiGrid();" class="btn-arcade px-6 bg-gradient-to-r from-teal-400 to-sky-500 text-slate-950 text-sm">
+                    Play Another
+                  </button>
+                </div>
+              </div>
+            ` : `
+              <div class="space-y-1.5 pt-2">${kbdHtml}</div>
+            `}
+          </div>
+        </div>
+      `;
+
+      // Physical keyboard listener
+      const onKey = (e) => {
+        if (state.activeView !== 'lexigrid' || lexiState.status !== 'playing') return;
+        if (e.key === 'Enter') lexiKey('ENTER');
+        else if (e.key === 'Backspace') lexiKey('BACK');
+        else if (/^[a-zA-Z]$/.test(e.key)) lexiKey(e.key.toUpperCase());
+      };
+      window.addEventListener('keydown', onKey);
+      activeCleanup = () => window.removeEventListener('keydown', onKey);
+    }
+
+    function lexiKey(k) {
+      if (lexiState.status !== 'playing') return;
+      const targetLen = lexiState.target.word.length;
+      if (k === 'BACK') {
+        lexiState.current = lexiState.current.slice(0, -1);
+      } else if (k === 'ENTER') {
+        if (lexiState.current.length !== targetLen) {
+          showToast(`Need ${targetLen} letters!`, 'warn');
+          return;
+        }
+        const g = lexiState.current.toLowerCase();
+        lexiState.guesses.push(g);
+        lexiState.current = '';
+        if (g === lexiState.target.word.toLowerCase()) {
+          lexiState.status = 'won';
+          recordResult(lexiState.target, true, 25);
+          launchConfetti();
+        } else if (lexiState.guesses.length >= lexiState.maxGuesses) {
+          lexiState.status = 'lost';
+          recordResult(lexiState.target, false);
+        } else {
+          playSfx('click');
+        }
+      } else if (lexiState.current.length < targetLen) {
+        lexiState.current += k.toLowerCase();
+        playSfx('click');
+      }
+      renderLexiGrid();
+    }
+
+    /*************************************************************************
+     * 9. GAME 3: SCRAMBLE SPRINT (45s TIMER)
+     *************************************************************************/
+    let scrambleState = { active: false, timeLeft: 45, score: 0, combo: 0, current: null, letters: [], picked: [], timerId: null };
+
+    function startScrambleSprint() {
+      clearInterval(scrambleState.timerId);
+      scrambleState = {
+        active: true,
+        timeLeft: 45,
+        score: 0,
+        combo: 0,
+        current: null,
+        letters: [],
+        picked: [],
+        timerId: null
+      };
+      nextScrambleWord();
+      scrambleState.timerId = setInterval(() => {
+        if (state.activeView !== 'scramble') { clearInterval(scrambleState.timerId); return; }
+        scrambleState.timeLeft -= 1;
+        const tEl = document.getElementById('scramble-timer');
+        if (tEl) tEl.textContent = scrambleState.timeLeft + 's';
+        if (scrambleState.timeLeft <= 0) {
+          clearInterval(scrambleState.timerId);
+          scrambleState.active = false;
+          playSfx('win');
+          if (scrambleState.score >= 3) launchConfetti();
+          renderScrambleSprint();
+        }
+      }, 1000);
+      renderScrambleSprint();
+    }
+
+    function nextScrambleWord() {
+      const pool = getFilteredPool().filter(w => /^[a-zA-Z]{4,9}$/.test(w.word));
+      const wordObj = pickRandom(pool.length ? pool : ALL_WORDS.filter(w => /^[a-zA-Z]{4,9}$/.test(w.word)));
+      let shuffled = shuffle(wordObj.word.toLowerCase().split(''));
+      if (shuffled.join('') === wordObj.word.toLowerCase()) shuffled.reverse();
+      scrambleState.current = wordObj;
+      scrambleState.letters = shuffled.map((ch, idx) => ({ id: idx, ch, used: false }));
+      scrambleState.picked = [];
+    }
+
+    function renderScrambleSprint() {
+      const container = document.getElementById('view-container');
+      activeCleanup = () => clearInterval(scrambleState.timerId);
+
+      if (!scrambleState.active) {
+        container.innerHTML = `
+          <div class="animate-pop max-w-xl mx-auto">
+            ${gameHeaderHtml('Scramble Sprint', '45-second fast-paced unscramble', 'from-amber-300 to-orange-400')}
+            <div class="glass-panel rounded-3xl p-6 sm:p-8 text-center space-y-5">
+              <div class="text-6xl animate-float">⚡</div>
+              ${scrambleState.current ? `
+                <div>
+                  <h3 class="font-display text-2xl font-bold text-white">Time's Up!</h3>
+                  <p class="text-slate-300 mt-1">You unscrambled <span class="font-bold text-amber-300">${scrambleState.score}</span> word(s)!</p>
+                </div>
+              ` : `
+                <div>
+                  <h3 class="font-display text-2xl font-bold text-white">Ready to Sprint?</h3>
+                  <p class="text-slate-300 text-sm mt-1">Tap the scrambled letter tiles in order before the 45-second clock hits zero.</p>
+                </div>
+              `}
+              <button onclick="startScrambleSprint()" class="btn-arcade w-full max-w-xs mx-auto bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 text-lg">
+                ${scrambleState.current ? 'Play Again' : 'Start 45s Sprint'}
+              </button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const w = scrambleState.current;
+      container.innerHTML = `
+        <div class="animate-pop max-w-2xl mx-auto">
+          ${gameHeaderHtml('Scramble Sprint', 'Build the word as fast as you can', 'from-amber-300 to-orange-400')}
+          <div class="glass-panel rounded-3xl p-5 sm:p-6 space-y-5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="px-3.5 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/40 font-mono-code font-bold text-amber-300 text-lg" id="scramble-timer">${scrambleState.timeLeft}s</div>
+              ${tierBadgeHtml(w.tier)}
+              <div class="px-3.5 py-1.5 rounded-xl bg-teal-500/20 border border-teal-400/40 font-bold text-teal-200 text-sm">
+                Score: ${scrambleState.score} ${scrambleState.combo > 1 ? `(${scrambleState.combo}x)` : ''}
+              </div>
+            </div>
+
+            <!-- Answer Slots -->
+            <div class="flex flex-wrap gap-2 justify-center min-h-[56px] p-3 rounded-2xl bg-slate-950/60 border border-white/10">
+              ${scrambleState.letters.map((_, i) => {
+                const p = scrambleState.picked[i];
+                return `<button onclick="${p ? `unpickScramble(${i})` : ''}" class="w-11 h-12 rounded-xl font-mono-code font-bold text-xl uppercase transition ${
+                  p ? 'bg-teal-400 text-slate-950 shadow-md' : 'bg-slate-800/70 border-2 border-dashed border-white/15 text-transparent'
+                }">${p ? p.ch : '_'}</button>`;
+              }).join('')}
+            </div>
+
+            <!-- Scrambled Bank -->
+            <div class="flex flex-wrap gap-2 justify-center">
+              ${scrambleState.letters.map(l => `
+                <button onclick="pickScramble(${l.id})" ${l.used ? 'disabled' : ''} class="min-w-[46px] h-[52px] rounded-xl font-mono-code font-bold text-xl uppercase border transition ${
+                  l.used
+                    ? 'bg-slate-900/30 border-white/5 text-slate-600'
+                    : 'bg-gradient-to-b from-slate-700 to-slate-800 border-white/20 text-white hover:scale-105 active:scale-95 shadow-lg'
+                }">${l.ch}</button>
+              `).join('')}
+            </div>
+
+            <div class="flex gap-2.5 justify-center pt-1">
+              <button onclick="speakWord('${w.word}', 0.88)" class="btn-arcade px-4 bg-slate-800 border border-white/15 text-teal-300 text-sm">🔊 Hear</button>
+              <button onclick="scrambleState.picked.forEach(p=>p.used=false); scrambleState.picked=[]; renderScrambleSprint();" class="btn-arcade px-4 bg-slate-800 border border-white/15 text-slate-200 text-sm">Clear</button>
+              <button onclick="nextScrambleWord(); renderScrambleSprint();" class="btn-arcade px-4 bg-slate-800 border border-white/15 text-amber-300 text-sm">Skip</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function pickScramble(id) {
+      const tile = scrambleState.letters.find(l => l.id === id);
+      if (!tile || tile.used) return;
+      tile.used = true;
+      scrambleState.picked.push(tile);
+      playSfx('click');
+
+      if (scrambleState.picked.length === scrambleState.letters.length) {
+        const guess = scrambleState.picked.map(p => p.ch).join('');
+        if (guess.toLowerCase() === scrambleState.current.word.toLowerCase()) {
+          scrambleState.score += 1;
+          scrambleState.combo += 1;
+          recordResult(scrambleState.current, true, 12);
+          showToast(`Nice! ${scrambleState.current.word}`, 'success');
+          nextScrambleWord();
+        } else {
+          scrambleState.combo = 0;
+          playSfx('wrong');
+          showToast('Not quite — try again!', 'error');
+          scrambleState.picked.forEach(p => p.used = false);
+          scrambleState.picked = [];
+        }
+      }
+      renderScrambleSprint();
+    }
+
+    function unpickScramble(idx) {
+      const tile = scrambleState.picked[idx];
+      if (!tile) return;
+      tile.used = false;
+      scrambleState.picked.splice(idx, 1);
+      playSfx('click');
+      renderScrambleSprint();
+    }
+
+    /*************************************************************************
+     * 10. GAME 4: SPOT THE IMPOSTOR (MULTIPLE CHOICE)
+     *************************************************************************/
+    let impState = { current: null, options: [], answered: false, picked: null };
+
+    function makeDistractors(word) {
+      const out = new Set();
+      const lower = word.toLowerCase();
+      const rules = [
+        (w) => w.replace(/ie/g, 'ei'),
+        (w) => w.replace(/ei/g, 'ie'),
+        (w) => w.replace(/([a-z])\1/g, '$1'),
+        (w) => w.replace(/([bcdfglmnpst])(?=[aeiou])/i, '$1$1'),
+        (w) => w.replace(/a/i, 'e'),
+        (w) => w.replace(/e/i, 'a'),
+        (w) => w.replace(/i/i, 'y'),
+        (w) => w.replace(/o/i, 'u'),
+        (w) => w.replace(/c(?=[ei])/i, 's'),
+        (w) => w.replace(/ph/i, 'f'),
+        (w) => w.replace(/ence$/i, 'ance'),
+        (w) => w.replace(/ance$/i, 'ence'),
+        (w) => w.replace(/ible$/i, 'able'),
+        (w) => w.replace(/able$/i, 'ible')
+      ];
+      for (const r of shuffle(rules)) {
+        const cand = r(word);
+        if (cand && cand.toLowerCase() !== lower && cand.length >= 2) out.add(cand);
+        if (out.size >= 3) break;
+      }
+      while (out.size < 3) {
+        const idx = Math.floor(Math.random() * word.length);
+        const swapped = word.slice(0, idx) + (idx + 1 < word.length ? word[idx + 1] + word[idx] + word.slice(idx + 2) : 'e');
+        if (swapped.toLowerCase() !== lower) out.add(swapped);
+      }
+      return Array.from(out).slice(0, 3);
+    }
+
+    function nextImpostor() {
+      const pool = getFilteredPool().filter(w => w.word.length >= 4 && !w.word.includes(' '));
+      const w = pickRandom(pool.length ? pool : ALL_WORDS.filter(x => x.word.length >= 4));
+      impState = {
+        current: w,
+        options: shuffle([w.word, ...makeDistractors(w.word)]),
+        answered: false,
+        picked: null
+      };
+    }
+
+    function renderImpostor() {
+      if (!impState.current) nextImpostor();
+      const w = impState.current;
+      document.getElementById('view-container').innerHTML = `
+        <div class="animate-pop max-w-2xl mx-auto">
+          ${gameHeaderHtml('Spot the Impostor', 'Only 1 of these 4 spellings is real', 'from-rose-300 to-pink-400')}
+          <div class="glass-panel rounded-3xl p-5 sm:p-7 space-y-5">
+            <div class="flex items-center justify-between">
+              ${tierBadgeHtml(w.tier)}
+              <button onclick="speakWord('${w.word}', 0.9)" class="btn-arcade px-4 py-1.5 bg-slate-800 border border-white/15 text-teal-300 text-sm">
+                🔊 Hear Word
+              </button>
+            </div>
+
+            <div class="text-center py-2">
+              <p class="text-slate-300 text-sm sm:text-base font-medium">Tap the <span class="font-bold text-white">correctly spelled</span> word:</p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              ${impState.options.map(opt => {
+                let cls = 'bg-slate-900/75 border-white/15 text-white hover:bg-slate-800 hover:border-teal-400/50';
+                if (impState.answered) {
+                  if (opt === w.word) cls = 'bg-emerald-500/25 border-emerald-400 text-emerald-200';
+                  else if (opt === impState.picked) cls = 'bg-rose-500/25 border-rose-400 text-rose-200 animate-shake';
+                  else cls = 'bg-slate-900/40 border-white/5 text-slate-500';
+                }
+                return `
+                  <button onclick="pickImpostor('${opt.replace(/'/g, "\\'")}')" ${impState.answered ? 'disabled' : ''}
+                    class="min-h-[60px] rounded-2xl border-2 px-4 py-3 font-mono-code font-bold text-lg transition ${cls}">
+                    ${opt}
+                  </button>
+                `;
+              }).join('')}
+            </div>
+
+            ${impState.answered ? `
+              <div class="text-center pt-2">
+                <button onclick="nextImpostor(); renderImpostor();" class="btn-arcade w-full sm:w-auto px-8 bg-gradient-to-r from-rose-400 to-amber-400 text-slate-950 text-base">
+                  Next Round →
+                </button>
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function pickImpostor(opt) {
+      if (impState.answered) return;
+      impState.answered = true;
+      impState.picked = opt;
+      const ok = opt === impState.current.word;
+      recordResult(impState.current, ok, 10);
+      renderImpostor();
+    }
+
+    /*************************************************************************
+     * 11. GAME 5: MISSING LETTERS CIPHER
+     *************************************************************************/
+    let cipherState = { current: null, slots: [], bank: [], activeIdx: 0, solved: false };
+
+    function nextCipher() {
+      const pool = getFilteredPool().filter(w => /^[a-zA-Z]{4,}$/.test(w.word));
+      const w = pickRandom(pool.length ? pool : ALL_WORDS.filter(x => /^[a-zA-Z]{4,}$/.test(x.word)));
+      const chars = w.word.split('');
+      const hideRatio = w.tier === 1 ? 0.3 : w.tier === 2 ? 0.4 : 0.5;
+      const numHide = Math.max(1, Math.min(chars.length - 1, Math.round(chars.length * hideRatio)));
+      const hiddenIndices = new Set(shuffle(chars.map((_, i) => i)).slice(0, numHide));
+      const slots = chars.map((ch, i) => ({
+        ch,
+        hidden: hiddenIndices.has(i),
+        filled: hiddenIndices.has(i) ? '' : ch
+      }));
+      const bank = shuffle(slots.filter(s => s.hidden).map((s, idx) => ({ id: idx, ch: s.ch, used: false })));
+      cipherState = { current: w, slots, bank, solved: false };
+    }
+
+    function renderCipher() {
+      if (!cipherState.current) nextCipher();
+      const w = cipherState.current;
+      document.getElementById('view-container').innerHTML = `
+        <div class="animate-pop max-w-2xl mx-auto">
+          ${gameHeaderHtml('Letter Cipher', 'Tap the missing letters to decode the word', 'from-sky-300 to-blue-400')}
+          <div class="glass-panel rounded-3xl p-5 sm:p-7 space-y-5">
+            <div class="flex items-center justify-between">
+              ${tierBadgeHtml(w.tier)}
+              <button onclick="speakWord('${w.word}', 0.88)" class="btn-arcade px-4 py-1.5 bg-slate-800 border border-white/15 text-teal-300 text-sm">
+                🔊 Hear Word
+              </button>
+            </div>
+
+            <div class="flex flex-wrap gap-1.5 sm:gap-2 justify-center py-4">
+              ${cipherState.slots.map((s, idx) => `
+                <button onclick="${s.hidden && s.filled && !cipherState.solved ? `clearCipherSlot(${idx})` : ''}"
+                  class="w-10 h-12 sm:w-12 sm:h-14 rounded-xl font-mono-code font-bold text-xl uppercase flex items-center justify-center border-2 transition ${
+                    !s.hidden
+                      ? 'bg-slate-900/60 border-white/10 text-slate-300'
+                      : s.filled
+                        ? (cipherState.solved ? 'bg-emerald-500 border-emerald-300 text-white' : 'bg-sky-400 border-sky-200 text-slate-950')
+                        : 'bg-slate-800/80 border-dashed border-sky-400/70 text-transparent'
+                  }">${s.filled || '_'}</button>
+              `).join('')}
+            </div>
+
+            ${!cipherState.solved ? `
+              <div class="flex flex-wrap gap-2 justify-center">
+                ${cipherState.bank.map(b => `
+                  <button onclick="pickCipherLetter(${b.id})" ${b.used ? 'disabled' : ''} class="min-w-[46px] h-[52px] rounded-xl font-mono-code font-bold text-xl uppercase border transition ${
+                    b.used ? 'bg-slate-900/30 border-white/5 text-slate-600' : 'bg-gradient-to-b from-slate-700 to-slate-800 border-white/20 text-white hover:scale-105'
+                  }">${b.ch}</button>
+                `).join('')}
+              </div>
+              <div class="text-center">
+                <button onclick="nextCipher(); renderCipher();" class="text-xs font-bold text-slate-400 hover:text-white underline">Skip this word</button>
+              </div>
+            ` : `
+              <div class="p-3.5 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-center font-bold">
+                🔓 Decoded: <span class="font-mono-code text-white">${w.word}</span>! (+12 XP)
+                <div class="mt-3">
+                  <button onclick="nextCipher(); renderCipher();" class="btn-arcade px-8 bg-gradient-to-r from-sky-400 to-teal-400 text-slate-950 text-sm">
+                    Next Cipher →
+                  </button>
+                </div>
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function pickCipherLetter(bankId) {
+      const b = cipherState.bank.find(x => x.id === bankId);
+      if (!b || b.used) return;
+      const slot = cipherState.slots.find(s => s.hidden && !s.filled);
+      if (!slot) return;
+      b.used = true;
+      slot.filled = b.ch;
+      slot.bankId = b.id;
+      playSfx('click');
+
+      if (cipherState.slots.every(s => s.filled)) {
+        const built = cipherState.slots.map(s => s.filled).join('');
+        if (built.toLowerCase() === cipherState.current.word.toLowerCase()) {
+          cipherState.solved = true;
+          recordResult(cipherState.current, true, 12);
+        } else {
+          playSfx('wrong');
+          showToast('Close! Resetting blanks...', 'error');
+          cipherState.slots.forEach(s => { if (s.hidden) { s.filled = ''; s.bankId = null; } });
+          cipherState.bank.forEach(x => x.used = false);
+        }
+      }
+      renderCipher();
+    }
+
+    function clearCipherSlot(idx) {
+      const s = cipherState.slots[idx];
+      if (!s || !s.hidden || !s.filled) return;
+      const b = cipherState.bank.find(x => x.id === s.bankId);
+      if (b) b.used = false;
+      s.filled = '';
+      s.bankId = null;
+      playSfx('click');
+      renderCipher();
+    }
+
+    /*************************************************************************
+     * 12. GAME 6: WORD BANK & MASTERY LAB
+     *************************************************************************/
+    let bankSearch = '';
+    let bankTier = 'all';
+
+    function renderWordBank() {
+      const q = bankSearch.trim().toLowerCase();
+      const filtered = ALL_WORDS.filter(w => {
+        if (bankTier !== 'all' && w.tier !== Number(bankTier)) return false;
+        if (q && !w.word.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      document.getElementById('view-container').innerHTML = `
+        <div class="animate-pop">
+          ${gameHeaderHtml('Word Bank & Mastery Lab', `Showing ${filtered.length} of ${ALL_WORDS.length} words`, 'from-slate-200 to-teal-300')}
+
+          <div class="glass-panel rounded-3xl p-4 sm:p-6 space-y-4">
+            <div class="flex flex-col sm:flex-row gap-3">
+              <input id="bank-search" type="text" value="${bankSearch}" oninput="bankSearch=this.value; renderWordBankList();"
+                placeholder="Search any word..."
+                class="flex-1 min-h-[44px] px-4 rounded-xl bg-slate-950/70 border border-white/15 focus:border-teal-400 focus:outline-none text-white text-sm" />
+              <div class="flex gap-1.5 flex-wrap">
+                ${['all', 1, 2, 3].map(t => `
+                  <button onclick="bankTier='${t}'; renderWordBank();" class="min-h-[44px] px-3.5 rounded-xl text-xs font-bold border transition ${
+                    String(bankTier) === String(t)
+                      ? 'bg-teal-400 text-slate-950 border-teal-200'
+                      : 'bg-slate-900/60 text-slate-300 border-white/10 hover:bg-slate-800'
+                  }">${t === 'all' ? 'All' : `Tier ${t}`}</button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div id="bank-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-[60vh] overflow-y-auto pr-1"></div>
+          </div>
+        </div>
+      `;
+      renderWordBankList();
+    }
+
+    function renderWordBankList() {
+      const q = bankSearch.trim().toLowerCase();
+      const filtered = ALL_WORDS.filter(w => {
+        if (bankTier !== 'all' && w.tier !== Number(bankTier)) return false;
+        if (q && !w.word.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      const list = document.getElementById('bank-list');
+      if (!list) return;
+      list.innerHTML = filtered.map(w => {
+        const lvl = getMasteryLevel(w.key);
+        const s = state.mastery[w.key] || { flagged: false };
+        const lvlBadge = lvl === 'mastered'
+          ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">Mastered</span>'
+          : lvl === 'learning'
+            ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300">Learning</span>'
+            : '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-700/70 text-slate-400">New</span>';
+
+        return `
+          <div class="flex items-center justify-between gap-2 p-3 rounded-2xl bg-slate-900/70 border border-white/10 hover:border-white/25 transition">
+            <div class="min-w-0">
+              <div class="font-mono-code font-bold text-white truncate">${w.word}</div>
+              <div class="flex items-center gap-1.5 mt-1">
+                ${tierBadgeHtml(w.tier)}
+                ${lvlBadge}
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button onclick="speakWord('${w.word.replace(/'/g, "\\'")}', 0.9)" class="w-9 h-9 rounded-xl bg-slate-800 border border-white/10 hover:bg-slate-700 flex items-center justify-center text-sm" title="Hear pronunciation">🔊</button>
+              <button onclick="toggleFlagWord('${w.key.replace(/'/g, "\\'")}')" class="w-9 h-9 rounded-xl border flex items-center justify-center text-sm transition ${
+                s.flagged ? 'bg-amber-400/25 border-amber-400/60 text-amber-300' : 'bg-slate-800 border-white/10 text-slate-400 hover:text-amber-300'
+              }" title="Flag for practice">${s.flagged ? '★' : '☆'}</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function toggleFlagWord(key) {
+      const s = getWordStat(key);
+      s.flagged = !s.flagged;
+      saveState();
+      playSfx('click');
+      renderWordBankList();
+    }
+
+    /*************************************************************************
+     * 13. BOOTSTRAP
+     *************************************************************************/
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      updateHeaderStats();
+      renderHome();
+    });
+  </script>
+</body>
+</html>
