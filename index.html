@@ -428,6 +428,7 @@
         delete toSave.activeView;
         localStorage.setItem(meta.storageKey, JSON.stringify(toSave));
         localStorage.setItem(ACTIVE_PLAYER_KEY, currentPlayerId);
+        savePlayerToCloud(currentPlayerId, state);
       } catch (e) { console.warn('Could not save state', e); }
       updateHeaderStats();
     }
@@ -438,6 +439,7 @@
       currentPlayerId = playerId;
       const loaded = readPlayerSave(playerId);
       state = { ...loaded, activeView: state.activeView || 'home' };
+      syncFromCloud(playerId);
       try {
         localStorage.setItem(ACTIVE_PLAYER_KEY, currentPlayerId);
       } catch (e) { console.warn('Could not persist active player', e); }
@@ -1859,55 +1861,84 @@
     }
 
     /*************************************************************************
-     * 13. BOOTSTRAP
+     * 13. CLOUD SYNC & BOOTSTRAP
      *************************************************************************/
+    const SYNC_URL = 'https://script.google.com/macros/s/AKfycbwXl9aQVDX7yQ8pn63EfEy6ZkLykFhT1L8CbfNrKMfdrUyJXdccsZvxzZOuSu1lD9ZYEg/exec';
+
+    // Pull latest progress for the selected player from Google Sheets
+    async function loadPlayerFromCloud(playerId) {
+      if (!SYNC_URL || SYNC_URL.includes('YOUR_APPS_SCRIPT')) return null;
+      const playerName = (typeof PLAYERS !== 'undefined' && PLAYERS[playerId]?.name) || playerId;
+      try {
+        const res = await fetch(`${SYNC_URL}?player=${encodeURIComponent(playerName)}&t=${Date.now()}`);
+        const json = await res.json();
+        if (json.ok && json.profile) {
+          return json.profile;
+        }
+      } catch (err) {
+        console.warn('Cloud load failed, using localStorage fallback:', err);
+      }
+      return null;
+    }
+
+    // Push current player progress to Google Sheets
+    async function savePlayerToCloud(playerId, targetState) {
+      if (!SYNC_URL || SYNC_URL.includes('YOUR_APPS_SCRIPT')) return;
+      const playerName = (typeof PLAYERS !== 'undefined' && PLAYERS[playerId]?.name) || playerId;
+      try {
+        await fetch(SYNC_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            player: playerName,
+            xp: targetState.xp || 0,
+            streak: targetState.streak || 0,
+            bestStreak: targetState.bestStreak || 0,
+            mastered: Array.from(targetState.mastered || []),
+            missed: Array.from(targetState.missed || [])
+          })
+        });
+      } catch (err) {
+        console.warn('Cloud save failed (saved locally):', err);
+      }
+    }
+
+    // Helper: fetch cloud profile, merge into local state, and refresh UI
+    async function syncFromCloud(playerId) {
+      const profile = await loadPlayerFromCloud(playerId);
+      if (!profile || playerId !== currentPlayerId) return;
+
+      // Only overwrite local state if cloud has progress or newer data
+      state.xp = Math.max(state.xp || 0, Number(profile.xp) || 0);
+      state.streak = Number(profile.streak) || state.streak || 0;
+      state.bestStreak = Math.max(state.bestStreak || 0, Number(profile.bestStreak) || 0);
+      if (Array.isArray(profile.mastered)) {
+        state.mastered = new Set([...Array.from(state.mastered || []), ...profile.mastered]);
+      }
+      if (Array.isArray(profile.missed)) {
+        state.missed = new Set(profile.missed);
+      }
+
+      localStorage.setItem(getPlayerKey(playerId), JSON.stringify({
+        ...state,
+        mastered: Array.from(state.mastered || []),
+        missed: Array.from(state.missed || [])
+      }));
+      if (typeof updateHeaderStats === 'function') updateHeaderStats();
+      if (typeof renderHome === 'function' && currentView === 'home') renderHome();
+    }
+
     window.addEventListener('DOMContentLoaded', () => {
       const savedActive = localStorage.getItem(ACTIVE_PLAYER_KEY);
       if (savedActive && PLAYERS[savedActive]) {
         currentPlayerId = savedActive;
         loadState(currentPlayerId);
         renderHome();
+        syncFromCloud(currentPlayerId); // <-- Pull latest from Google Sheets
       } else {
         loadState('racheli');
         renderHome();
         openWelcomeModal();
-      }
-      const SYNC_URL = 'https://script.google.com/macros/s/AKfycbwXl9aQVDX7yQ8pn63EfEy6ZkLykFhT1L8CbfNrKMfdrUyJXdccsZvxzZOuSu1lD9ZYEg/exec';
-
-      // Pull latest progress for the selected player from Google Sheets
-      async function loadPlayerFromCloud(playerName) {
-        if (!SYNC_URL || SYNC_URL.includes('YOUR_APPS_SCRIPT')) return null;
-        try {
-          const res = await fetch(`${SYNC_URL}?player=${encodeURIComponent(playerName)}&t=${Date.now()}`);
-          const json = await res.json();
-          if (json.ok && json.profile) {
-            return json.profile;
-          }
-        } catch (err) {
-          console.warn('Cloud load failed, using localStorage fallback:', err);
-        }
-        return null;
-      }
-      
-      // Push current player progress to Google Sheets
-      async function savePlayerToCloud(playerName, state) {
-        if (!SYNC_URL || SYNC_URL.includes('YOUR_APPS_SCRIPT')) return;
-        try {
-          await fetch(SYNC_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({
-              player: playerName,
-              xp: state.xp || 0,
-              streak: state.streak || 0,
-              bestStreak: state.bestStreak || 0,
-              mastered: Array.from(state.mastered || []),
-              missed: Array.from(state.missed || [])
-            })
-          });
-        } catch (err) {
-          console.warn('Cloud save failed (saved locally):', err);
-        }
       }
     });
   </script>
