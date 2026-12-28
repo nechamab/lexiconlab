@@ -1872,6 +1872,43 @@
         renderHome();
         openWelcomeModal();
       }
+      const SYNC_URL = 'https://script.google.com/macros/s/AKfycbwXl9aQVDX7yQ8pn63EfEy6ZkLykFhT1L8CbfNrKMfdrUyJXdccsZvxzZOuSu1lD9ZYEg/exec';
+
+      // Pull latest progress for the selected player from Google Sheets
+      async function loadPlayerFromCloud(playerName) {
+        if (!SYNC_URL || SYNC_URL.includes('YOUR_APPS_SCRIPT')) return null;
+        try {
+          const res = await fetch(`${SYNC_URL}?player=${encodeURIComponent(playerName)}&t=${Date.now()}`);
+          const json = await res.json();
+          if (json.ok && json.profile) {
+            return json.profile;
+          }
+        } catch (err) {
+          console.warn('Cloud load failed, using localStorage fallback:', err);
+        }
+        return null;
+      }
+      
+      // Push current player progress to Google Sheets
+      async function savePlayerToCloud(playerName, state) {
+        if (!SYNC_URL || SYNC_URL.includes('YOUR_APPS_SCRIPT')) return;
+        try {
+          await fetch(SYNC_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              player: playerName,
+              xp: state.xp || 0,
+              streak: state.streak || 0,
+              bestStreak: state.bestStreak || 0,
+              mastered: Array.from(state.mastered || []),
+              missed: Array.from(state.missed || [])
+            })
+          });
+        } catch (err) {
+          console.warn('Cloud save failed (saved locally):', err);
+        }
+      }
     });
   </script>
 </body>
