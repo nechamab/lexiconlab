@@ -209,12 +209,12 @@
         <button onclick="selectPlayer('racheli', true)" class="arcade-tile p-5 bg-gradient-to-br from-purple-600/90 via-fuchsia-600/90 to-slate-900 flex flex-col items-center gap-2.5 border border-fuchsia-300/40">
           <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-fuchsia-400 to-purple-600 flex items-center justify-center text-2xl font-display font-bold text-white shadow-lg shadow-fuchsia-500/40">R</div>
           <span class="font-display text-lg font-bold text-white">Racheli</span>
-          <span class="text-[11px] font-semibold text-fuchsia-200/90" id="welcome-stats-racheli">0 XP</span>
+          <span class="text-[11px] font-semibold text-fuchsia-200/90" id="welcome-stats-racheli">Tier 1 • 0 XP</span>
         </button>
         <button onclick="selectPlayer('dani', true)" class="arcade-tile p-5 bg-gradient-to-br from-cyan-500/90 via-emerald-600/90 to-slate-900 flex flex-col items-center gap-2.5 border border-cyan-300/40">
           <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-cyan-400 to-emerald-500 flex items-center justify-center text-2xl font-display font-bold text-slate-950 shadow-lg shadow-cyan-500/40">D</div>
           <span class="font-display text-lg font-bold text-white">Dani</span>
-          <span class="text-[11px] font-semibold text-cyan-100/90" id="welcome-stats-dani">0 XP</span>
+          <span class="text-[11px] font-semibold text-cyan-100/90" id="welcome-stats-dani">Tier 2 • 0 XP</span>
         </button>
       </div>
     </div>
@@ -354,6 +354,7 @@
         id: 'racheli',
         name: 'Racheli',
         initial: 'R',
+        defaultTier: 1,
         storageKey: 'lexicon_lab_racheli',
         avatarGrad: 'from-fuchsia-400 to-purple-600',
         avatarText: 'text-white',
@@ -366,6 +367,7 @@
         id: 'dani',
         name: 'Dani',
         initial: 'D',
+        defaultTier: 2,
         storageKey: 'lexicon_lab_dani',
         avatarGrad: 'from-cyan-400 to-emerald-500',
         avatarText: 'text-slate-950',
@@ -405,13 +407,14 @@
     }
     let currentPlayerId = 'racheli';
 
-    function createDefaultPlayerState() {
+    function createDefaultPlayerState(playerId = currentPlayerId) {
+      const p = PLAYERS[playerId];
       return {
         xp: 0,
         streak: 0,
         bestStreak: 0,
         soundOn: true,
-        tierFilter: 'all', // 'all' | 1 | 2 | 3
+        tierFilter: p && p.defaultTier ? p.defaultTier : 'all', // 'all' | 1 | 2 | 3
         practiceOnly: false,
         strictAccents: false,
         mastery: {}, // { [wordKey]: { hits: 0, misses: 0, flagged: false } }
@@ -429,13 +432,13 @@
     function readPlayerSave(playerId) {
       try {
         const meta = PLAYERS[playerId];
-        if (!meta) return createDefaultPlayerState();
+        if (!meta) return createDefaultPlayerState(playerId);
         const saved = localStorage.getItem(meta.storageKey);
         if (saved) {
-          return { ...createDefaultPlayerState(), ...JSON.parse(saved) };
+          return { ...createDefaultPlayerState(playerId), ...JSON.parse(saved) };
         }
       } catch (e) { console.warn('Could not read player save', e); }
-      return createDefaultPlayerState();
+      return createDefaultPlayerState(playerId);
     }
 
     function loadState(playerId = currentPlayerId) {
@@ -511,7 +514,7 @@
             const s = data.mastery && data.mastery[w.key];
             return s && s.hits >= 2 && s.hits > s.misses;
           }).length;
-          el.textContent = `${data.xp.toLocaleString()} XP • ${mastered} mastered`;
+          el.textContent = `Tier ${PLAYERS[pid].defaultTier} • ${data.xp.toLocaleString()} XP`;
         }
       });
       const wm = document.getElementById('welcome-modal');
@@ -636,7 +639,7 @@
 
     function confirmResetCurrentPlayer() {
       const activeMeta = PLAYERS[currentPlayerId];
-      const fresh = createDefaultPlayerState();
+      const fresh = createDefaultPlayerState(currentPlayerId);
       state = { ...fresh, activeView: state.activeView };
       try {
         localStorage.setItem(activeMeta.storageKey, JSON.stringify(fresh));
