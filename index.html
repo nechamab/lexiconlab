@@ -435,7 +435,14 @@
         if (!meta) return createDefaultPlayerState(playerId);
         const saved = localStorage.getItem(meta.storageKey);
         if (saved) {
-          return { ...createDefaultPlayerState(playerId), ...JSON.parse(saved) };
+          const parsed = { ...createDefaultPlayerState(playerId), ...JSON.parse(saved) };
+          if (playerId === 'dani' && !parsed.xp && (!parsed.totalAttempts || parsed.totalAttempts === 0) && parsed.tierFilter === 'all') {
+            parsed.tierFilter = 2;
+          }
+          if (playerId === 'racheli' && !parsed.xp && (!parsed.totalAttempts || parsed.totalAttempts === 0) && parsed.tierFilter === 'all') {
+            parsed.tierFilter = 1;
+          }
+          return parsed;
         }
       } catch (e) { console.warn('Could not read player save', e); }
       return createDefaultPlayerState(playerId);
@@ -837,16 +844,101 @@
       if (state.soundOn) playSfx('click');
     }
 
-    function speakWord(text, rate = 0.92) {
+    let currentAudioEl = null;
+    let preferredVoice = null;
+    const dictAudioCache = {};
+
+    function pickBestVoice() {
+      if (!('speechSynthesis' in window)) return null;
+      const voices = window.speechSynthesis.getVoices() || [];
+      if (!voices.length) return null;
+      const rank = [
+        v => /en[-_]US/i.test(v.lang) && /natural|neural|samantha|ava|allison|google us english/i.test(v.name),
+        v => /en[-_]US/i.test(v.lang) && /enhanced|premium/i.test(v.name),
+        v => /en[-_]US/i.test(v.lang),
+        v => /^en/i.test(v.lang)
+      ];
+      for (const fn of rank) {
+        const match = voices.find(fn);
+        if (match) return match;
+      }
+      return voices[0];
+    }
+
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.onvoiceschanged = () => { preferredVoice = pickBestVoice(); };
+    }
+
+    function unlockMobileAudio() {
+      getAudioCtx();
+      if ('speechSynthesis' in window && !preferredVoice) {
+        preferredVoice = pickBestVoice();
+      }
+    }
+
+    // Unlock audio on the very first tap/click on mobile Safari/Chrome
+    window.addEventListener('touchstart', unlockMobileAudio, { once: true, passive: true });
+    window.addEventListener('pointerdown', unlockMobileAudio, { once: true, passive: true });
+
+    async function speakWord(text, rate = 0.92) {
+      unlockMobileAudio();
+      const word = (text || '').trim();
+      if (!word) return;
+
+      // Stop anything currently playing
+      if (currentAudioEl) {
+        currentAudioEl.pause();
+        currentAudioEl = null;
+      }
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+
+      // 1) Try real human MP3 pronunciation from Free Dictionary API (single words only)
+      const isSingleWord = /^[a-zA-Zéñ]+$/.test(word);
+      if (isSingleWord) {
+        const key = word.toLowerCase();
+        if (dictAudioCache[key] === undefined) {
+          try {
+            const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(key)}`);
+            if (res.ok) {
+              const data = await res.json();
+              const phonetics = data?.[0]?.phonetics || [];
+              const usAudio = phonetics.find(p => p.audio && /-us\.mp3/i.test(p.audio))?.audio
+                || phonetics.find(p => p.audio)?.audio || '';
+              dictAudioCache[key] = usAudio || '';
+            } else {
+              dictAudioCache[key] = '';
+            }
+          } catch (e) {
+            dictAudioCache[key] = '';
+          }
+        }
+        const mp3Url = dictAudioCache[key];
+        if (mp3Url) {
+          try {
+            const audio = new Audio(mp3Url);
+            audio.playbackRate = Math.max(0.65, Math.min(1.1, rate));
+            currentAudioEl = audio;
+            await audio.play();
+            return;
+          } catch (e) {
+            // Fall through to SpeechSynthesis if blocked or failed
+          }
+        }
+      }
+
+      // 2) Fallback: Best available browser voice
       if (!('speechSynthesis' in window)) {
         showToast('Speech not supported in this browser', 'warn');
         return;
       }
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(text);
+      const utter = new SpeechSynthesisUtterance(word);
       utter.lang = 'en-US';
       utter.rate = rate;
       utter.pitch = 1.0;
+      const voice = preferredVoice || pickBestVoice();
+      if (voice) utter.voice = voice;
       window.speechSynthesis.speak(utter);
     }
 
