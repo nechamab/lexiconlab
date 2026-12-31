@@ -376,6 +376,33 @@
       }
     };
     const ACTIVE_PLAYER_KEY = 'lexicon_lab_active_player';
+    const SYNC_URL_KEY = 'lexicon_admin_script_url';
+    const DEFAULT_SYNC_URL = 'YOUR_APPS_SCRIPT_EXEC_URL_HERE';
+
+    function getSyncUrl() {
+      const saved = (localStorage.getItem(SYNC_URL_KEY) || '').trim();
+      if (saved) return saved;
+      return DEFAULT_SYNC_URL.startsWith('YOUR_') ? '' : DEFAULT_SYNC_URL;
+    }
+
+    function syncAttemptToSheet(wordObj, isCorrect, xpGain, mode) {
+      const url = getSyncUrl();
+      if (!url) return;
+      fetch(url, {
+        method: 'POST',
+        mode: 'no-cors',
+        body: JSON.stringify({
+          action: 'log_attempt',
+          player: currentPlayerId,
+          word: wordObj.word,
+          tier: wordObj.tier,
+          correct: isCorrect,
+          xp: isCorrect ? xpGain : 0,
+          streak: state.streak,
+          mode: mode || state.activeView || 'quiz'
+        })
+      }).catch(() => {});
+    }
     let currentPlayerId = 'racheli';
 
     function createDefaultPlayerState() {
@@ -428,7 +455,6 @@
         delete toSave.activeView;
         localStorage.setItem(meta.storageKey, JSON.stringify(toSave));
         localStorage.setItem(ACTIVE_PLAYER_KEY, currentPlayerId);
-        savePlayerToCloud(currentPlayerId, state);
       } catch (e) { console.warn('Could not save state', e); }
       updateHeaderStats();
     }
@@ -439,7 +465,6 @@
       currentPlayerId = playerId;
       const loaded = readPlayerSave(playerId);
       state = { ...loaded, activeView: state.activeView || 'home' };
-      syncFromCloud(playerId);
       try {
         localStorage.setItem(ACTIVE_PLAYER_KEY, currentPlayerId);
       } catch (e) { console.warn('Could not persist active player', e); }
@@ -471,7 +496,8 @@
         scramble: renderScrambleSprint,
         impostor: renderImpostor,
         cipher: renderCipher,
-        bank: renderWordBank
+        bank: renderWordBank,
+        batchquiz: renderBatchQuiz
       };
       (views[state.activeView] || renderHome)();
     }
@@ -551,7 +577,16 @@
       }
 
       if (resetArea) {
+        const currentSyncUrl = getSyncUrl();
         resetArea.innerHTML = `
+          <div class="mb-3 space-y-1.5">
+            <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Google Sheets Sync URL (/exec)</label>
+            <div class="flex gap-2">
+              <input id="sync-url-input" type="url" value="${currentSyncUrl}" placeholder="https://script.google.com/macros/s/.../exec"
+                class="flex-1 min-h-[38px] px-3 rounded-xl bg-slate-950/80 border border-white/15 text-xs text-white focus:border-teal-400 focus:outline-none" />
+              <button onclick="saveSyncUrlFromModal()" class="px-3 min-h-[38px] rounded-xl bg-teal-400 text-slate-950 text-xs font-extrabold hover:brightness-105 transition">Save</button>
+            </div>
+          </div>
           <button onclick="showResetConfirm()" class="w-full min-h-[42px] rounded-xl bg-rose-500/15 border border-rose-400/35 text-rose-300 text-xs font-bold hover:bg-rose-500/25 transition">
             Reset ${activeMeta.name}'s Player Data
           </button>
@@ -565,6 +600,15 @@
     function closeProfileModal() {
       const pm = document.getElementById('profile-modal');
       if (pm) { pm.classList.add('hidden'); pm.classList.remove('flex'); }
+    }
+
+    function saveSyncUrlFromModal() {
+      const inp = document.getElementById('sync-url-input');
+      if (!inp) return;
+      const val = inp.value.trim();
+      localStorage.setItem(SYNC_URL_KEY, val);
+      playSfx('click');
+      showToast(val ? 'Cloud sync URL saved!' : 'Cloud sync cleared', 'success');
     }
 
     function showResetConfirm() {
@@ -634,18 +678,58 @@
         playSfx('wrong');
       }
       saveState();
+      syncAttemptToSheet(wordObj, isCorrect, xpGain, state.activeView);
+    }
+
+    const BATCH_SIZE = 20;
+
+    function getBatchInfo() {
+      const tierPool = ALL_WORDS.filter(w => state.tierFilter === 'all' || w.tier === Number(state.tierFilter));
+      const totalBatches = Math.max(1, Math.ceil(tierPool.length / BATCH_SIZE));
+
+      // Find the first batch of 20 that still has unmastered words
+      let batchIndex = totalBatches - 1;
+      for (let i = 0; i < totalBatches; i++) {
+        const slice = tierPool.slice(i * BATCH_SIZE, (i + 1) * BATCH_SIZE);
+        const hasUnmastered = slice.some(w => getMasteryLevel(w.key) !== 'mastered');
+        if (hasUnmastered) {
+          batchIndex = i;
+          break;
+        }
+      }
+
+      const start = batchIndex * BATCH_SIZE;
+      const end = Math.min(start + BATCH_SIZE, tierPool.length);
+      const batchWords = tierPool.slice(start, end);
+      const unmastered = batchWords.filter(w => getMasteryLevel(w.key) !== 'mastered');
+      const masteredInBatch = batchWords.length - unmastered.length;
+
+      return {
+        batchNumber: batchIndex + 1,
+        totalBatches,
+        start: start + 1,
+        end,
+        batchWords,
+        unmastered,
+        masteredInBatch,
+        allMastered: unmastered.length === 0
+      };
     }
 
     function getFilteredPool() {
-      let pool = ALL_WORDS.filter(w => state.tierFilter === 'all' || w.tier === Number(state.tierFilter));
+      const tierPool = ALL_WORDS.filter(w => state.tierFilter === 'all' || w.tier === Number(state.tierFilter));
+
       if (state.practiceOnly) {
-        const flagged = pool.filter(w => {
+        const flagged = tierPool.filter(w => {
           const s = state.mastery[w.key];
           return s && (s.flagged || s.misses > s.hits);
         });
-        if (flagged.length > 0) pool = flagged;
+        if (flagged.length > 0) return flagged;
       }
-      return pool;
+
+      const info = getBatchInfo();
+      // Serve only the unmastered words from the current 20-word batch
+      return info.unmastered.length > 0 ? info.unmastered : info.batchWords;
     }
 
     function pickRandom(arr) {
@@ -849,7 +933,8 @@
         scramble: renderScrambleSprint,
         impostor: renderImpostor,
         cipher: renderCipher,
-        bank: renderWordBank
+        bank: renderWordBank,
+        batchquiz: renderBatchQuiz
       };
       (views[view] || renderHome)();
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -887,6 +972,7 @@
         return s && (s.flagged || s.misses > s.hits);
       }).length;
       const pct = Math.round((masteredCount / totalWords) * 100);
+      const batch = getBatchInfo();
 
       const container = document.getElementById('view-container');
       container.innerHTML = `
@@ -936,6 +1022,15 @@
                 <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
                   <div class="h-full bg-gradient-to-r from-violet-500 via-sky-400 to-teal-300 transition-all duration-500" style="width:${Math.max(pct, 2)}%"></div>
                 </div>
+                <div class="text-[11px] font-semibold text-slate-400 mt-1.5 text-right">
+                  Batch ${batch.batchNumber}/${batch.totalBatches} • Words ${batch.start}–${batch.end}
+                  <span class="text-teal-300">(${batch.masteredInBatch}/${batch.batchWords.length})</span>
+                </div>
+                ${!batch.allMastered ? `
+                  <button onclick="startBatchQuiz()" class="mt-2 w-full min-h-[34px] rounded-xl bg-gradient-to-r from-amber-400 to-teal-400 text-slate-950 text-xs font-extrabold hover:brightness-105 transition shadow">
+                    🏆 Take Batch ${batch.batchNumber} Final Quiz
+                  </button>
+                ` : ''}
               </div>
             </div>
 
@@ -1244,7 +1339,16 @@
     /*************************************************************************
      * 8. GAME 2: LEXIGRID (WORDLE-STYLE DEDUCTION)
      *************************************************************************/
-    let lexiState = { target: null, guesses: [], current: '', maxGuesses: 6, status: 'playing' };
+    let lexiState = {
+      target: null,
+      guesses: [],
+      current: '',
+      maxGuesses: 6,
+      status: 'playing',
+      hintShown: false,
+      hintLoading: false,
+      hintText: ''
+    };
 
     function initLexiGrid() {
       const candidates = getFilteredPool().filter(w => /^[a-zA-Z]{5,8}$/.test(w.word));
@@ -1254,8 +1358,59 @@
         guesses: [],
         current: '',
         maxGuesses: 6,
-        status: 'playing'
+        status: 'playing',
+        hintShown: false,
+        hintLoading: false,
+        hintText: ''
       };
+    }
+
+    async function showLexiHint() {
+      if (!lexiState.target) return;
+      if (lexiState.hintShown) {
+        lexiState.hintShown = false;
+        renderLexiGrid();
+        return;
+      }
+      lexiState.hintShown = true;
+      if (lexiState.hintText) {
+        renderLexiGrid();
+        return;
+      }
+      lexiState.hintLoading = true;
+      renderLexiGrid();
+
+      const word = lexiState.target.word;
+      try {
+        const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word.toLowerCase())}`);
+        if (res.ok) {
+          const data = await res.json();
+          const meaning = data?.[0]?.meanings?.[0];
+          const pos = meaning?.partOfSpeech ? `(${meaning.partOfSpeech}) ` : '';
+          let def = meaning?.definitions?.[0]?.definition || '';
+          if (def) {
+            // Mask the target word if it happens to appear inside its own definition
+            const re = new RegExp(word, 'gi');
+            def = def.replace(re, '_____');
+            lexiState.hintText = `${pos}${def}`;
+          } else {
+            lexiState.hintText = fallbackLexiHint(lexiState.target);
+          }
+        } else {
+          lexiState.hintText = fallbackLexiHint(lexiState.target);
+        }
+      } catch (e) {
+        lexiState.hintText = fallbackLexiHint(lexiState.target);
+      }
+      lexiState.hintLoading = false;
+      playSfx('click');
+      renderLexiGrid();
+    }
+
+    function fallbackLexiHint(wordObj) {
+      const w = wordObj.word;
+      const vowels = (w.match(/[aeiou]/gi) || []).length;
+      return `Starts with "${w[0].toUpperCase()}", ${w.length} letters, ${vowels} vowel${vowels === 1 ? '' : 's'} (Tier ${wordObj.tier}).`;
     }
 
     function evaluateGuess(guess, answer) {
@@ -1332,6 +1487,13 @@
             <div class="flex items-center justify-between">
               ${tierBadgeHtml(lexiState.target.tier)}
               <div class="flex items-center gap-2">
+                <button onclick="showLexiHint()" class="text-xs font-bold px-3 py-1.5 rounded-full border transition ${
+                  lexiState.hintShown
+                    ? 'bg-amber-400/20 border-amber-400/50 text-amber-200'
+                    : 'bg-slate-800 border-white/15 text-amber-300 hover:bg-slate-700'
+                }">
+                  💡 ${lexiState.hintShown ? 'Hide Hint' : 'Hint'}
+                </button>
                 <button onclick="speakWord('${lexiState.target.word}', 0.88)" class="text-xs font-bold px-3 py-1.5 rounded-full bg-slate-800 border border-white/15 text-teal-300 hover:bg-slate-700">
                   🔊 Hear Clue
                 </button>
@@ -1340,6 +1502,14 @@
                 </button>
               </div>
             </div>
+
+            ${lexiState.hintShown ? `
+              <div class="px-4 py-2.5 rounded-2xl bg-amber-500/15 border border-amber-400/35 text-xs sm:text-sm text-amber-100 text-center animate-pop">
+                ${lexiState.hintLoading
+                  ? '<span class="opacity-80">Looking up definition…</span>'
+                  : `<span class="font-bold text-amber-300">Definition Hint:</span> ${lexiState.hintText}`}
+              </div>
+            ` : ''}
 
             <div class="space-y-1.5 py-2">${gridHtml}</div>
 
@@ -1861,80 +2031,173 @@
     }
 
     /*************************************************************************
-     * 13. CLOUD SYNC & BOOTSTRAP
+     * 12B. BATCH FINAL QUIZ (90% TO UNLOCK NEXT 20 WORDS)
      *************************************************************************/
-    const SYNC_URL = 'https://script.google.com/macros/s/AKfycbwXl9aQVDX7yQ8pn63EfEy6ZkLykFhT1L8CbfNrKMfdrUyJXdccsZvxzZOuSu1lD9ZYEg/exec';
+    let batchQuizState = {
+      active: false,
+      batchInfo: null,
+      words: [],
+      index: 0,
+      results: [],
+      done: false
+    };
 
-    // Pull latest progress for the selected player from Google Sheets
-    async function loadPlayerFromCloud(playerId) {
-      if (!SYNC_URL || SYNC_URL.includes('YOUR_APPS_SCRIPT')) return null;
-      const playerName = (typeof PLAYERS !== 'undefined' && PLAYERS[playerId]?.name) || playerId;
-      try {
-        const res = await fetch(`${SYNC_URL}?player=${encodeURIComponent(playerName)}&t=${Date.now()}`);
-        const json = await res.json();
-        if (json.ok && json.profile) {
-          return json.profile;
+    function startBatchQuiz() {
+      const info = getBatchInfo();
+      batchQuizState = {
+        active: true,
+        batchInfo: info,
+        words: shuffle(info.batchWords),
+        index: 0,
+        results: [],
+        done: false
+      };
+      navigate('batchquiz');
+    }
+
+    function renderBatchQuiz() {
+      if (!batchQuizState.active || !batchQuizState.words.length) {
+        goHome();
+        return;
+      }
+
+      const container = document.getElementById('view-container');
+      const { batchInfo, words, index, results, done } = batchQuizState;
+
+      if (done) {
+        const correctCount = results.filter(r => r.ok).length;
+        const pct = Math.round((correctCount / words.length) * 100);
+        const passed = pct >= 90;
+
+        container.innerHTML = `
+          <div class="animate-pop max-w-2xl mx-auto">
+            ${gameHeaderHtml(`Batch ${batchInfo.batchNumber} Results`, `Words ${batchInfo.start}–${batchInfo.end}`, 'from-amber-300 to-teal-300')}
+            <div class="glass-panel rounded-3xl p-6 text-center space-y-5">
+              <div class="text-5xl">${passed ? '🎉' : '💪'}</div>
+              <div>
+                <h3 class="font-display text-2xl font-bold text-white">
+                  ${passed ? 'Batch Mastered!' : 'Almost There!'}
+                </h3>
+                <p class="text-slate-300 mt-1">
+                  You scored <span class="font-bold text-teal-300">${correctCount}/${words.length} (${pct}%)</span>.
+                  ${passed
+                    ? `All words in Batch ${batchInfo.batchNumber} are now marked mastered — the next batch is unlocked!`
+                    : `Score 90% (${Math.ceil(words.length * 0.9)}/${words.length}) to skip ahead to the next batch.`}
+                </p>
+              </div>
+
+              <div class="text-left max-h-[260px] overflow-y-auto space-y-1.5 bg-slate-950/50 rounded-2xl p-3 border border-white/10">
+                ${results.map(r => `
+                  <div class="flex items-center justify-between text-xs px-2.5 py-1.5 rounded-lg ${r.ok ? 'bg-emerald-500/10 text-emerald-200' : 'bg-rose-500/15 text-rose-200'}">
+                    <span class="font-mono-code font-bold">${r.wordObj.word}</span>
+                    <span>${r.ok ? '✓' : `You typed: "${r.input}"`}</span>
+                  </div>
+                `).join('')}
+              </div>
+
+              <div class="flex gap-3 justify-center">
+                <button onclick="goHome()" class="btn-arcade px-6 bg-gradient-to-r from-teal-400 to-sky-500 text-slate-950 text-sm">
+                  Back to Arcade Hub
+                </button>
+                ${!passed ? `
+                  <button onclick="startBatchQuiz()" class="btn-arcade px-6 bg-slate-800 border border-white/15 text-white text-sm">
+                    Retry Quiz
+                  </button>
+                ` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const w = words[index];
+      const progressPct = Math.round((index / words.length) * 100);
+
+      container.innerHTML = `
+        <div class="animate-pop max-w-2xl mx-auto">
+          ${gameHeaderHtml(`Batch ${batchInfo.batchNumber} Final Quiz`, `Question ${index + 1} of ${words.length} • 90% to advance`, 'from-amber-300 to-teal-300')}
+          <div class="glass-panel rounded-3xl p-5 sm:p-7 space-y-5">
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div class="h-full bg-gradient-to-r from-amber-400 to-teal-400 transition-all duration-300" style="width:${progressPct}%"></div>
+            </div>
+
+            <div class="flex flex-col items-center py-4">
+              <button onclick="speakWord('${w.word.replace(/'/g, "\'")}', 0.9)" class="w-24 h-24 rounded-full bg-gradient-to-br from-amber-400 via-orange-500 to-teal-400 flex items-center justify-center text-4xl shadow-xl hover:scale-105 active:scale-95 transition" aria-label="Play word">
+                🔊
+              </button>
+              <p class="text-xs font-semibold text-slate-400 mt-3 uppercase tracking-wider">No hints — spell what you hear</p>
+            </div>
+
+            <form onsubmit="submitBatchQuiz(event)" class="space-y-3">
+              <input id="batch-quiz-input" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+                placeholder="Type your spelling..."
+                class="w-full min-h-[54px] px-4 rounded-2xl bg-slate-950/80 border-2 border-white/15 focus:border-amber-400 focus:outline-none text-lg sm:text-xl font-bold text-center text-white tracking-wide" />
+              <div class="flex gap-3">
+                <button type="submit" class="btn-arcade flex-1 bg-gradient-to-r from-amber-400 to-teal-400 text-slate-950 text-base">
+                  ${index + 1 === words.length ? 'Finish Quiz' : 'Submit & Next →'}
+                </button>
+                <button type="button" onclick="speakWord('${w.word.replace(/'/g, "\'")}', 0.65)" class="btn-arcade px-4 bg-slate-800 border border-white/15 text-teal-300 text-xs">
+                  🐢 Slow
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      `;
+
+      setTimeout(() => {
+        speakWord(w.word, 0.92);
+        const inp = document.getElementById('batch-quiz-input');
+        if (inp) inp.focus();
+      }, 150);
+    }
+
+    function submitBatchQuiz(e) {
+      e.preventDefault();
+      const inp = document.getElementById('batch-quiz-input');
+      const val = (inp?.value || '').trim();
+      if (!val) {
+        showToast('Type a spelling first!', 'warn');
+        return;
+      }
+
+      const w = batchQuizState.words[batchQuizState.index];
+      const ok = isSpellingCorrect(val, w, state.strictAccents);
+      batchQuizState.results.push({ wordObj: w, input: val, ok });
+      recordResult(w, ok, ok ? 15 : 0);
+
+      batchQuizState.index += 1;
+      if (batchQuizState.index >= batchQuizState.words.length) {
+        batchQuizState.done = true;
+        const correctCount = batchQuizState.results.filter(r => r.ok).length;
+        const passed = (correctCount / batchQuizState.words.length) >= 0.9;
+
+        if (passed) {
+          batchQuizState.words.forEach(wordObj => {
+            const s = getWordStat(wordObj.key);
+            if (s.hits < 2 || s.hits <= s.misses) {
+              s.hits = Math.max(s.hits, s.misses + 2, 2);
+              s.flagged = false;
+            }
+          });
+          saveState();
+          playSfx('win');
+          launchConfetti();
         }
-      } catch (err) {
-        console.warn('Cloud load failed, using localStorage fallback:', err);
       }
-      return null;
+      renderBatchQuiz();
     }
 
-    // Push current player progress to Google Sheets
-    async function savePlayerToCloud(playerId, targetState) {
-      if (!SYNC_URL || SYNC_URL.includes('YOUR_APPS_SCRIPT')) return;
-      const playerName = (typeof PLAYERS !== 'undefined' && PLAYERS[playerId]?.name) || playerId;
-      try {
-        await fetch(SYNC_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            player: playerName,
-            xp: targetState.xp || 0,
-            streak: targetState.streak || 0,
-            bestStreak: targetState.bestStreak || 0,
-            mastered: Array.from(targetState.mastered || []),
-            missed: Array.from(targetState.missed || [])
-          })
-        });
-      } catch (err) {
-        console.warn('Cloud save failed (saved locally):', err);
-      }
-    }
-
-    // Helper: fetch cloud profile, merge into local state, and refresh UI
-    async function syncFromCloud(playerId) {
-      const profile = await loadPlayerFromCloud(playerId);
-      if (!profile || playerId !== currentPlayerId) return;
-
-      // Only overwrite local state if cloud has progress or newer data
-      state.xp = Math.max(state.xp || 0, Number(profile.xp) || 0);
-      state.streak = Number(profile.streak) || state.streak || 0;
-      state.bestStreak = Math.max(state.bestStreak || 0, Number(profile.bestStreak) || 0);
-      if (Array.isArray(profile.mastered)) {
-        state.mastered = new Set([...Array.from(state.mastered || []), ...profile.mastered]);
-      }
-      if (Array.isArray(profile.missed)) {
-        state.missed = new Set(profile.missed);
-      }
-
-      localStorage.setItem(getPlayerKey(playerId), JSON.stringify({
-        ...state,
-        mastered: Array.from(state.mastered || []),
-        missed: Array.from(state.missed || [])
-      }));
-      if (typeof updateHeaderStats === 'function') updateHeaderStats();
-      if (typeof renderHome === 'function' && currentView === 'home') renderHome();
-    }
-
+    /*************************************************************************
+     * 13. BOOTSTRAP
+     *************************************************************************/
     window.addEventListener('DOMContentLoaded', () => {
       const savedActive = localStorage.getItem(ACTIVE_PLAYER_KEY);
       if (savedActive && PLAYERS[savedActive]) {
         currentPlayerId = savedActive;
         loadState(currentPlayerId);
         renderHome();
-        syncFromCloud(currentPlayerId); // <-- Pull latest from Google Sheets
       } else {
         loadState('racheli');
         renderHome();
